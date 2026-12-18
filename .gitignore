@@ -1,0 +1,7 @@
+node_modules/
+.expo/
+dist/
+.env
+*.log
+server/AudioControl.exe
+server/AudioControl-*.exe

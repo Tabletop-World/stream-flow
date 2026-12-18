@@ -1,0 +1,17 @@
+{
+  "categories": ["Core", "Apps/Games", "Macros"],
+  "audioDevices": ["Headphones (G435 Bluetooth Gaming Headset)", "Speakers (JBL Go 4)"],
+  "buttons": [
+    { "id": "volume-up", "label": "Volume up", "icon": "volume-high", "color": "#355c8a", "category": "Core", "action": { "type": "volume", "direction": "up" } },
+    { "id": "volume-down", "label": "Volume down", "icon": "volume-low", "color": "#355c8a", "category": "Core", "action": { "type": "volume", "direction": "down" } },
+    { "id": "sound-mute", "label": "Sound mute", "icon": "volume-mute", "color": "#355c8a", "category": "Core", "action": { "type": "toggle", "target": "sound" } },
+    { "id": "mic-mute", "label": "Mic mute", "icon": "microphone", "color": "#355c8a", "category": "Core", "action": { "type": "toggle", "target": "mic" } },
+    { "id": "audio-cycle", "label": "Audio output", "icon": "headphones", "color": "#386b62", "category": "Core", "action": { "type": "audioCycle" } },
+    { "id": "steam", "label": "Steam", "icon": "gamepad-variant", "color": "#344d75", "category": "Apps/Games", "action": { "type": "launch", "command": "steam://open/main" } },
+    { "id": "dota", "label": "Dota 2", "icon": "gamepad-variant", "color": "#75423f", "category": "Apps/Games", "action": { "type": "launch", "command": "steam://rungameid/570" } },
+    { "id": "discord", "label": "Discord", "icon": "chat", "color": "#535caa", "category": "Apps/Games", "action": { "type": "launch", "command": "discord://" } },
+    { "id": "vscode", "label": "VS Code", "icon": "code-braces", "color": "#285e87", "category": "Apps/Games", "action": { "type": "launch", "command": "code", "args": [] } },
+    { "id": "gaming", "label": "Gaming", "icon": "controller-classic", "color": "#67458c", "category": "Macros", "action": { "type": "macro", "steps": [{ "ref": "steam" }, { "ref": "discord" }, { "type": "audioSet", "deviceIndex": 0 }] } },
+    { "id": "coding", "label": "Coding", "icon": "laptop", "color": "#67458c", "category": "Macros", "action": { "type": "macro", "steps": [{ "ref": "vscode" }, { "type": "launch", "command": "wt", "args": [] }] } }
+  ]
+}
