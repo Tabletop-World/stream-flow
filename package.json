@@ -2,15 +2,9 @@
   "name": "stream-flow",
   "private": true,
   "workspaces": [
-    "server",
     "app"
   ],
   "scripts": {
-    "server": "npm run start --workspace server",
     "app": "npm run start --workspace app"
-  },
-  "dependencies": {
-    "expo-navigation-bar": "~4.0.9",
-    "expo-screen-orientation": "~8.0.4"
   }
 }

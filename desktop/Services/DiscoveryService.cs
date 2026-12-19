@@ -1,0 +1,49 @@
+using System;
+using System.Linq;
+using System.Net;
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace StreamFlow.Services;
+
+public sealed class DiscoveryService : IDisposable
+{
+    private readonly CancellationTokenSource stop = new();
+    private Task? worker;
+    public bool Broadcasting { get; private set; }
+    public static string LocalIp()
+    {
+        return NetworkInterface.GetAllNetworkInterfaces()
+            .Where(n => n.OperationalStatus == OperationalStatus.Up &&
+                n.NetworkInterfaceType != NetworkInterfaceType.Loopback &&
+                n.NetworkInterfaceType != NetworkInterfaceType.Tunnel)
+            .SelectMany(n => n.GetIPProperties().UnicastAddresses)
+            .Select(a => a.Address)
+            .FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(a))
+            ?.ToString() ?? "127.0.0.1";
+    }
+    public void Start() => worker = Task.Run(async () => {
+        using var udp = new UdpClient { EnableBroadcast = true };
+        byte[] beacon = Encoding.UTF8.GetBytes($"STREAM_FLOW|3001|{Environment.MachineName}");
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(2));
+        try
+        {
+            do
+            {
+                try { await udp.SendAsync(beacon, new IPEndPoint(IPAddress.Broadcast, 3002), stop.Token); Broadcasting = true; }
+                catch (SocketException) { Broadcasting = false; }
+            } while (await timer.WaitForNextTickAsync(stop.Token));
+        }
+        catch (OperationCanceledException) { }
+        finally { Broadcasting = false; }
+    });
+    public void Dispose()
+    {
+        stop.Cancel();
+        try { worker?.GetAwaiter().GetResult(); } catch (OperationCanceledException) { }
+        stop.Dispose();
+    }
+}

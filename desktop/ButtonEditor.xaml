@@ -1,0 +1,43 @@
+<Window x:Class="StreamFlow.ButtonEditor" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Edit button" Width="560" Height="620" MinHeight="420"
+ Style="{StaticResource AppWindowStyle}" WindowStartupLocation="CenterOwner">
+ <Grid Margin="18">
+  <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+  <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel>
+   <TextBlock Text="Button details" FontSize="20" FontWeight="SemiBold" Margin="0,0,0,8"/>
+   <TextBlock Text="Label"/><TextBox x:Name="LabelBox"/>
+   <TextBlock Text="ID"/><TextBox x:Name="IdBox"/>
+   <TextBlock Text="Category"/><ComboBox x:Name="CategoryBox"/>
+   <TextBlock Text="Material Community icon"/><ComboBox x:Name="IconBox" IsEditable="True"/>
+   <TextBlock Text="Color (hex)"/><TextBox x:Name="ColorBox"/>
+   <WrapPanel>
+    <Button Width="28" Height="25" Padding="0" Background="#355c8a" Tag="#355c8a" Click="Color_Click"/>
+    <Button Width="28" Height="25" Padding="0" Background="#386b62" Tag="#386b62" Click="Color_Click"/>
+    <Button Width="28" Height="25" Padding="0" Background="#75423f" Tag="#75423f" Click="Color_Click"/>
+    <Button Width="28" Height="25" Padding="0" Background="#535caa" Tag="#535caa" Click="Color_Click"/>
+    <Button Width="28" Height="25" Padding="0" Background="#67458c" Tag="#67458c" Click="Color_Click"/>
+    <Button Width="28" Height="25" Padding="0" Background="#94713c" Tag="#94713c" Click="Color_Click"/>
+   </WrapPanel>
+   <TextBlock Text="Action" FontSize="20" FontWeight="SemiBold" Margin="0,14,0,5"/>
+   <ComboBox x:Name="TypeBox" SelectionChanged="TypeChanged"/>
+   <StackPanel x:Name="DirectionPanel"><TextBlock Text="Direction"/><ComboBox x:Name="DirectionBox"/></StackPanel>
+   <StackPanel x:Name="TargetPanel"><TextBlock Text="Mute target"/><ComboBox x:Name="TargetBox"/></StackPanel>
+   <StackPanel x:Name="LaunchPanel"><TextBlock Text="Executable path or URI"/><TextBox x:Name="CommandBox"/>
+    <TextBlock Text="Arguments (one per line)"/><TextBox x:Name="ArgsBox" AcceptsReturn="True" Height="65" VerticalScrollBarVisibility="Auto"/></StackPanel>
+   <StackPanel x:Name="DevicePanel"><TextBlock Text="Configured playback device"/><ComboBox x:Name="DeviceBox"/>
+    <TextBlock Text="Choose playback devices in the Audio tab first." Foreground="#AEBED0"/></StackPanel>
+   <StackPanel x:Name="MacroPanel">
+    <TextBlock Text="Sequence" Margin="0,8,0,4"/>
+    <ListBox x:Name="StepsList" Height="140"/>
+    <TextBlock Text="Button to add" Margin="0,8,0,2"/><ComboBox x:Name="RefBox"/>
+    <WrapPanel><Button Content="Add action" Click="AddRef_Click"/>
+     <TextBox x:Name="DelayBox" Text="500" Width="75"/><Button Content="Add delay (ms)" Click="AddDelay_Click"/></WrapPanel>
+    <WrapPanel><Button Content="Up" Click="StepUp_Click"/><Button Content="Down" Click="StepDown_Click"/>
+     <Button Content="Remove" Click="StepRemove_Click"/></WrapPanel>
+   </StackPanel>
+  </StackPanel></ScrollViewer>
+  <WrapPanel Grid.Row="1" HorizontalAlignment="Right" Margin="0,10,0,0">
+   <Button Content="Cancel" IsCancel="True"/><Button Content="Apply" Click="Apply_Click" IsDefault="True"/>
+  </WrapPanel>
+ </Grid>
+</Window>

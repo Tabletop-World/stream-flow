@@ -1,51 +1,81 @@
 # Stream Flow
 
-A Windows desktop control deck with a landscape Android client. The server owns the buttons, ordering, categories and actions in `server/config.json`. Restart the server after editing that file. The client reloads it when it reconnects.
+Stream Flow is a Windows desktop companion and a landscape Expo Android control deck. The WPF app runs the HTTP and WebSocket server in the same process as its tray icon. The mobile app remains in `app/`.
 
-## Run locally
+## Windows companion
 
-Install Node.js 20 LTS and npm on the PC. From the repository root run
+Install the .NET 8 SDK, then run from the repository root.
+
+```powershell
+dotnet run --project desktop/StreamFlow.csproj
+```
+
+To publish a framework-dependent Windows x64 build, run
+
+```powershell
+dotnet publish desktop/StreamFlow.csproj -c Release -r win-x64 --self-contained false
+```
+
+Run `StreamFlow.exe` from the publish directory. The machine needs the .NET 8 Windows Desktop and ASP.NET Core runtimes. Keep `config.json` beside the published application in a writable directory. During development, the app reads and saves `desktop/config.json` from the repository.
+
+Closing or minimizing the window hides it in the tray. Double-click the tray icon to reopen it, or use its menu to exit.
+
+## Configure the deck
+
+- **Buttons** adds, edits, deletes and reorders actions. Drop an executable or Windows shortcut onto the window to prefill a launch action.
+- **Macros** builds sequences from existing buttons and delay steps in milliseconds. References follow button IDs.
+- **Audio** lists active Windows playback and recording devices. Select playback devices for the cycle action and save the selection. With no selection, cycling uses all active playback devices. Device-specific actions can use the configured list.
+- **Connection** shows the PC address, client count, beacon status and QR code. Copy the address or QR image from this tab.
+
+Choose **Save changes** to write the configuration and send it to connected phones immediately. Button actions support volume, sound and microphone mute, audio cycling, a selected playback device, application or URI launching, and macros. Steam game URIs use Steam's launcher when available.
+
+The initial Gaming macro cycles the active playback device. Select your preferred devices in Audio and edit the macro to use a specific device if needed.
+
+## Connection
+
+The desktop listens on TCP port `3001` on all interfaces and sends a UDP discovery beacon to port `3002` every two seconds. These are the TCP and UDP ports used for Windows firewall access on the local network. The Connection tab displays the address to use on the phone.
+
+In mobile **Connection settings**, choose **Wi-Fi Auto** to discover PCs, **Wi-Fi Manual** to enter an address such as `192.168.1.10:3001`, or **USB** for the local USB connection. Wi-Fi Auto requires the Android development build. When multiple PCs are discovered, select one in Connection settings. Scanning the desktop QR code opens a local page with the address. An installed Stream Flow Android build can open the address through the page's **Open Stream Flow** link. Otherwise copy the address into Wi-Fi Manual.
+
+For USB, connect an Android device with USB debugging enabled and make `adb` available on PATH. Use **Set up USB with adb** in Connection, or run
+
+```powershell
+adb reverse tcp:3001 tcp:3001
+```
+
+Then choose **USB** in the phone's Connection settings. The address is `127.0.0.1:3001`. The desktop button uses the default connected adb device.
+
+## Mobile development
+
+Install the JavaScript dependencies from the repository root.
 
 ```powershell
 npm install
-npm run server
-```
-
-In another terminal run
-
-```powershell
 npm run app
 ```
 
-Use an Android Expo Go version compatible with SDK 52. Scan the development QR code to open the app. Keep the phone and PC on the same local network. In the app settings enter the PC address and port, for example `192.168.1.10:3001`.
+Use an Expo Go version compatible with SDK 52 for manual and USB connections. Expo Go does not contain this project's native UDP listener or register its custom `streamflow` scheme. For Android automatic discovery and the QR page's app link, build the local native module into an Android development build. Install the Android SDK and a compatible JDK, then run from `app/`
 
-On Windows, run `ipconfig` and find the IPv4 address under the active Wi-Fi or Ethernet adapter. Use that address in the phone settings. The server listens on port 3001 on all interfaces. You can change the port with `$env:PORT = "3002"` before starting the server.
+```powershell
+npx expo run:android
+```
 
-## Windows audio and apps
-
-1. If using NirCmd, obtain `nircmd.exe` from its publisher and place it in `server/` or in a directory on PATH. The server uses it for volume, sound mute and output switching when available. PowerShell provides the audio fallback. A native audio helper is used when script execution is unavailable and for microphone state and control.
-2. The server builds the helper using the Windows .NET Framework C# compiler on first use. After starting the server, run the following in PowerShell to list playback device names.
-
-   ```powershell
-   $helper = Get-ChildItem .\server\AudioControl-*.exe | Sort-Object LastWriteTime -Descending | Select-Object -First 1
-   & $helper.FullName devices
-   ```
-
-   Set `audioDevices` in `server/config.json` to two names from that list. The audio button cycles through them.
-3. Ensure Steam and Discord are installed and their URI handlers are registered. Install VS Code with its `code` command available on PATH. The Coding macro also launches Windows Terminal through `wt`. Adjust launch commands in the config for your installation.
-
-The server reads the default microphone and playback mute states from Windows and checks them every two seconds.
+The build includes the local module under `app/modules/stream-flow-discovery`. Rebuild after native module changes. Discovery requires the phone to receive the PC's UDP broadcasts on the same local network. Manual entry remains available if discovery is unavailable.
 
 ## Monitoring
 
-RAM uses binary units (bytes divided by 1,073,741,824), matching the usual Windows display of 16 GB. GPU load comes from Windows GPU engine performance counters. The busiest engine is displayed.
+CPU and RAM readings come from Windows system APIs. GPU utilization uses persistent Windows GPU engine performance counters, with WMI and AMD ADL Overdrive 6/5 fallbacks. The busiest engine or AMD adapter is displayed. GPU temperature first uses AMD ADL Overdrive 6/5 when available, then Libre Hardware Monitor or Open Hardware Monitor WMI sensors if the corresponding monitor is running. Unavailable readings display N/A.
 
-For supported AMD GPUs, the server first reads temperature from the installed AMD display driver through ADL. It also supports sensors from [Libre Hardware Monitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) or Open Hardware Monitor while the monitor is running. Unavailable readings display N/A.
+## API
 
-## Buttons and macros
+The desktop provides `GET /api/config`, `POST /api/actions/{id}` and `WS /ws`. WebSocket messages have `type` and `data` fields. The types are `audio`, `metrics` and `config`. Configuration is sent on connection and after each save. Metrics and audio state are sampled approximately every two seconds.
 
-Buttons appear in array order. Each button has an `id`, `label`, Material Community icon name, `color`, optional `category` and `action`. Supported actions include `volume`, `toggle`, `audioCycle`, `audioSet`, `launch` and `macro`. Macro steps run in order and can reference a button by ID using `{"ref":"steam"}` or contain an action directly. Changes require no client code edits.
+## Checks
 
-## Connection notes
+Run the service checks on Windows with
 
-The server currently has no token or PIN authentication. It exposes configured actions to clients that can reach it. Windows firewall configuration and authentication setup are not included. Action attempts are logged in the server console.
+```powershell
+dotnet run --project tests/StreamFlow.Tests
+```
+
+Add `-- --integration` to also start the embedded server and verify live configuration and metrics over WebSocket. Port 3001 must be available.

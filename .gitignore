@@ -3,5 +3,9 @@ node_modules/
 dist/
 .env
 *.log
-server/AudioControl.exe
-server/AudioControl-*.exe
+desktop/bin/
+desktop/obj/
+desktop/*.tmp
+server/AudioControl*.exe
+tests/**/bin/
+tests/**/obj/

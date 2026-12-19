@@ -1,0 +1,152 @@
+{
+  "categories": [
+    "Core",
+    "Apps/Games",
+    "Macros"
+  ],
+  "audioDevices": [
+    "Headphones (G435 Bluetooth Gaming Headset)"
+  ],
+  "buttons": [
+    {
+      "id": "volume-up",
+      "label": "Volume up",
+      "icon": "volume-high",
+      "color": "#355c8a",
+      "category": "Core",
+      "action": {
+        "type": "volume",
+        "direction": "up"
+      }
+    },
+    {
+      "id": "volume-down",
+      "label": "Volume down",
+      "icon": "volume-low",
+      "color": "#355c8a",
+      "category": "Core",
+      "action": {
+        "type": "volume",
+        "direction": "down"
+      }
+    },
+    {
+      "id": "sound-mute",
+      "label": "Sound mute",
+      "icon": "volume-mute",
+      "color": "#355c8a",
+      "category": "Core",
+      "action": {
+        "type": "toggle",
+        "target": "sound"
+      }
+    },
+    {
+      "id": "mic-mute",
+      "label": "Mic mute",
+      "icon": "microphone",
+      "color": "#355c8a",
+      "category": "Core",
+      "action": {
+        "type": "toggle",
+        "target": "mic"
+      }
+    },
+    {
+      "id": "audio-cycle",
+      "label": "Audio output",
+      "icon": "headphones",
+      "color": "#386b62",
+      "category": "Core",
+      "action": {
+        "type": "audioCycle"
+      }
+    },
+    {
+      "id": "9df9b7fb8bdc42559f7af5e8204dce96",
+      "label": "Dota 2",
+      "icon": "view-grid",
+      "color": "#355c8a",
+      "category": "Apps/Games",
+      "iconKey": "09a1c97b6148024dd6e28f9df67f6b2340ddaff7b50087965afb1f84e327fec0",
+      "iconUrl": "/api/icons/09a1c97b6148024dd6e28f9df67f6b2340ddaff7b50087965afb1f84e327fec0",
+      "action": {
+        "type": "launch",
+        "command": "D:\\steam\\steamapps\\common\\dota 2 beta\\game\\bin\\win64\\dota2.exe",
+        "args": []
+      }
+    },
+    {
+      "id": "b625975937bb4cb58eab50d41a1b1ecb",
+      "label": "Steam",
+      "icon": "view-grid",
+      "color": "#355c8a",
+      "category": "Apps/Games",
+      "iconKey": "a2c3cf7b6cdbd1b246cffebcebdef1fc084ba76944632ea57596f6bf4b6a9745",
+      "iconUrl": "/api/icons/a2c3cf7b6cdbd1b246cffebcebdef1fc084ba76944632ea57596f6bf4b6a9745",
+      "action": {
+        "type": "launch",
+        "command": "D:\\steam\\Steam.exe",
+        "args": []
+      }
+    },
+    {
+      "id": "e46bebdf1dbc4bbaac76b2ada75b2116",
+      "label": "Visual Studio Code",
+      "icon": "view-grid",
+      "color": "#355c8a",
+      "category": "Apps/Games",
+      "iconKey": "d54cef2bbf90d1b18ae399b996a85477d5b2679cd621a882b1480b0e18b934c3",
+      "iconUrl": "/api/icons/d54cef2bbf90d1b18ae399b996a85477d5b2679cd621a882b1480b0e18b934c3",
+      "action": {
+        "type": "launch",
+        "command": "C:\\Users\\kingo\\AppData\\Local\\Programs\\Microsoft VS Code\\Code.exe",
+        "args": []
+      }
+    },
+    {
+      "id": "23c3507f8de34a0b82cc1ec3b9bc4ee1",
+      "label": "TLauncher",
+      "icon": "view-grid",
+      "color": "#355c8a",
+      "category": "Apps/Games",
+      "iconKey": "80a7cf4a381d7b5dcb5e7385eee01cb1e4b04c03dc264cd3fdbfbff36f31366d",
+      "iconUrl": "/api/icons/80a7cf4a381d7b5dcb5e7385eee01cb1e4b04c03dc264cd3fdbfbff36f31366d",
+      "action": {
+        "type": "launch",
+        "command": "C:\\Users\\kingo\\AppData\\Roaming\\.minecraft\\TLauncher.exe",
+        "args": []
+      }
+    },
+    {
+      "id": "4e2534ec5d10487b96fb5a995b7719ad",
+      "label": "Google Chrome",
+      "icon": "view-grid",
+      "color": "#355c8a",
+      "category": "Apps/Games",
+      "iconKey": "6c0359faa50a66e97b388ccd5c29bfe1ba79c8c06a90048c520ed5560b016686",
+      "iconUrl": "/api/icons/6c0359faa50a66e97b388ccd5c29bfe1ba79c8c06a90048c520ed5560b016686",
+      "action": {
+        "type": "launch",
+        "command": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+        "args": [
+          "--source-shortcut-location=start-menu"
+        ]
+      }
+    },
+    {
+      "id": "b0e53f19df8a4709b2cb298b6aebb54c",
+      "label": "Antigravity",
+      "icon": "view-grid",
+      "color": "#355c8a",
+      "category": "Apps/Games",
+      "iconKey": "a1bf224bbf09b348fce68d8b79b9fccdeba91cffa3e4a89c838fe0eea7ca315e",
+      "iconUrl": "/api/icons/a1bf224bbf09b348fce68d8b79b9fccdeba91cffa3e4a89c838fe0eea7ca315e",
+      "action": {
+        "type": "launch",
+        "command": "C:\\Users\\kingo\\AppData\\Local\\Programs\\antigravity\\Antigravity.exe",
+        "args": []
+      }
+    }
+  ]
+}

@@ -1,0 +1,6 @@
+<Project>
+  <PropertyGroup>
+    <!-- Keep optional IDE project-data tasks out of ordinary .NET 8 builds. -->
+    <EnableProjectDataOnBuild>false</EnableProjectDataOnBuild>
+  </PropertyGroup>
+</Project>
