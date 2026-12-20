@@ -6,6 +6,7 @@ dist/
 desktop/bin/
 desktop/obj/
 desktop/*.tmp
+desktop/icons/
 server/AudioControl*.exe
 tests/**/bin/
 tests/**/obj/
