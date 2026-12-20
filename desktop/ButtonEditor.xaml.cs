@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text.RegularExpressions;
 using System.Windows;
 using StreamFlow.Models;
 using StreamFlow.Services;
@@ -94,10 +93,6 @@ public partial class ButtonEditor : Window
     private void Apply_Click(object sender, RoutedEventArgs e)
     {
         string? type = TypeBox.SelectedItem as string;
-        if (string.IsNullOrWhiteSpace(LabelBox.Text) || string.IsNullOrWhiteSpace(IdBox.Text) ||
-            !Regex.IsMatch(ColorBox.Text.Trim(), "^#[0-9a-fA-F]{6}$") || type == null ||
-            (type == "launch" && string.IsNullOrWhiteSpace(CommandBox.Text)) || (type == "audioSet" && DeviceBox.SelectedIndex < 0))
-        { MessageBox.Show(this, "Enter a label, ID, six-digit hex color and valid action details."); return; }
         var action = new ActionSpec { Type = type };
         switch (type)
         {
@@ -109,14 +104,17 @@ public partial class ButtonEditor : Window
             case "audioSet": action.DeviceIndex = DeviceBox.SelectedIndex; break;
             case "macro": action.Steps = steps.Select(s => s.Action).ToList(); break;
         }
-        Result = new DeckButton {
+        var candidate = new DeckButton {
             Id = IdBox.Text.Trim(), Label = LabelBox.Text.Trim(), Category = CategoryBox.SelectedItem as string ?? "Core",
-            Icon = IconBox.Text.Trim(), Color = ColorBox.Text.Trim(), Action = action,
-            IconKey = type == "launch"
-                ? (original?.Action.Type == "launch" && original.Action.Command == action.Command ? original.IconKey : null)
-                    ?? icons.Extract(action.Command, action.Command == droppedCommand ? shortcut : null)
-                : null
+            Icon = IconBox.Text.Trim(), Color = ColorBox.Text.Trim(), Action = action
         };
+        try { ConfigService.ValidateButton(candidate, config, original?.Id); }
+        catch (Exception ex) { MessageBox.Show(this, ex.Message); return; }
+        candidate.IconKey = type == "launch"
+            ? (original?.Action.Type == "launch" && original.Action.Command == action.Command ? original.IconKey : null)
+                ?? icons.Extract(action.Command, action.Command == droppedCommand ? shortcut : null)
+            : null;
+        Result = candidate;
         DialogResult = true;
     }
 }

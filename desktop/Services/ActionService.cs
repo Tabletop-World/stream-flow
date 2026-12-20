@@ -17,9 +17,7 @@ public sealed class ActionService
     {
         var buttons = config.Buttons.ToDictionary(b => b.Id);
         if (!buttons.TryGetValue(id, out var button)) throw new KeyNotFoundException("Unknown button.");
-        await queue.WaitAsync(token);
-        try { await Run(button.Action, new HashSet<string> { id }); }
-        finally { queue.Release(); }
+        await Run(button.Action, new HashSet<string> { id });
 
         async Task Run(ActionSpec action, HashSet<string> visited)
         {
@@ -33,17 +31,27 @@ public sealed class ActionService
             }
             switch (action.Type)
             {
-                case "volume": audio.Volume(action.Direction == "up"); break;
-                case "toggle": audio.Toggle(action.Target == "mic"); break;
-                case "audioCycle": audio.Cycle(config.AudioDevices); break;
-                case "audioSet": audio.SetOutput(config.AudioDevices[action.DeviceIndex!.Value]); break;
-                case "launch": launcher.Launch(action.Command!, action.Args?.ToArray()); break;
-                case "delay": await Task.Delay(action.Ms!.Value, token); break;
+                case "delay":
+                    await Task.Delay(action.Ms!.Value, token);
+                    return;
                 case "macro":
                     foreach (var step in action.Steps!) await Run(step, new HashSet<string>(visited));
-                    break;
-                default: throw new InvalidOperationException("Unknown action.");
+                    return;
             }
+            await queue.WaitAsync(token);
+            try
+            {
+                switch (action.Type)
+                {
+                    case "volume": audio.Volume(action.Direction == "up"); break;
+                    case "toggle": audio.Toggle(action.Target == "mic"); break;
+                    case "audioCycle": audio.Cycle(config.AudioDevices); break;
+                    case "audioSet": audio.SetOutput(config.AudioDevices[action.DeviceIndex!.Value]); break;
+                    case "launch": launcher.Launch(action.Command!, action.Args?.ToArray()); break;
+                    default: throw new InvalidOperationException("Unknown action.");
+                }
+            }
+            finally { queue.Release(); }
         }
     }
 }

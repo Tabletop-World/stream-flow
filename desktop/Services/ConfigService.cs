@@ -52,41 +52,57 @@ public sealed class ConfigService
         }
         Saved?.Invoke(snapshot.Clone());
     }
-    private static void Validate(DeckConfig config)
+    public static void Validate(DeckConfig config)
     {
         var ids = new HashSet<string>(StringComparer.Ordinal);
         foreach (var b in config.Buttons)
         {
-            if (!Regex.IsMatch(b.Id, "^[a-zA-Z0-9_-]+$") || !ids.Add(b.Id))
+            ValidateButtonFields(b);
+            if (!ids.Add(b.Id))
                 throw new InvalidDataException("Button IDs must be unique and contain letters, numbers, underscores or hyphens.");
-            if (string.IsNullOrWhiteSpace(b.Label))
-                throw new InvalidDataException("Every button needs a label.");
-            if (!Regex.IsMatch(b.Color, "^#[0-9a-fA-F]{6}$")) throw new InvalidDataException("Use a six-digit hex color.");
         }
         var buttons = config.Buttons.ToDictionary(b => b.Id);
-        void Check(ActionSpec a, HashSet<string> visited)
+        foreach (var b in config.Buttons) ValidateAction(b.Action, buttons, config.AudioDevices.Count, new HashSet<string> { b.Id });
+    }
+    public static void ValidateButton(DeckButton button, DeckConfig config, string? replacingId = null)
+    {
+        ValidateButtonFields(button);
+        if (config.Buttons.Any(b => b.Id != replacingId && string.Equals(b.Id, button.Id, StringComparison.Ordinal)))
+            throw new InvalidDataException("Button IDs must be unique and contain letters, numbers, underscores or hyphens.");
+        var buttons = config.Buttons.Where(b => b.Id != replacingId).ToDictionary(b => b.Id);
+        buttons[button.Id] = button;
+        ValidateAction(button.Action, buttons, config.AudioDevices.Count, new HashSet<string> { button.Id });
+    }
+    private static void ValidateButtonFields(DeckButton b)
+    {
+        if (!Regex.IsMatch(b.Id, "^[a-zA-Z0-9_-]+$"))
+            throw new InvalidDataException("Button IDs must be unique and contain letters, numbers, underscores or hyphens.");
+        if (string.IsNullOrWhiteSpace(b.Label))
+            throw new InvalidDataException("Every button needs a label.");
+        if (!Regex.IsMatch(b.Color, "^#[0-9a-fA-F]{6}$"))
+            throw new InvalidDataException("Use a six-digit hex color.");
+    }
+    private static void ValidateAction(ActionSpec a, Dictionary<string, DeckButton> buttons, int deviceCount, HashSet<string> visited)
+    {
+        if (a.Ref != null)
         {
-            if (a.Ref != null)
-            {
-                if (!buttons.TryGetValue(a.Ref, out var b) || !visited.Add(a.Ref))
-                    throw new InvalidDataException("Unknown or recursive macro reference: " + a.Ref);
-                Check(b.Action, new HashSet<string>(visited));
-                return;
-            }
-            switch (a.Type)
-            {
-                case "volume" when a.Direction is "up" or "down": return;
-                case "toggle" when a.Target is "sound" or "mic": return;
-                case "audioCycle": return;
-                case "audioSet" when a.DeviceIndex >= 0 && a.DeviceIndex < config.AudioDevices.Count: return;
-                case "launch" when !string.IsNullOrWhiteSpace(a.Command): return;
-                case "delay" when a.Ms is >= 0 and <= 600000: return;
-                case "macro" when a.Steps != null:
-                    foreach (var step in a.Steps) Check(step, new HashSet<string>(visited));
-                    return;
-                default: throw new InvalidDataException("Invalid action: " + a.Type);
-            }
+            if (!buttons.TryGetValue(a.Ref, out var b) || !visited.Add(a.Ref))
+                throw new InvalidDataException("Unknown or recursive macro reference: " + a.Ref);
+            ValidateAction(b.Action, buttons, deviceCount, new HashSet<string>(visited));
+            return;
         }
-        foreach (var b in config.Buttons) Check(b.Action, new HashSet<string> { b.Id });
+        switch (a.Type)
+        {
+            case "volume" when a.Direction is "up" or "down": return;
+            case "toggle" when a.Target is "sound" or "mic": return;
+            case "audioCycle": return;
+            case "audioSet" when a.DeviceIndex >= 0 && a.DeviceIndex < deviceCount: return;
+            case "launch" when !string.IsNullOrWhiteSpace(a.Command): return;
+            case "delay" when a.Ms is >= 0 and <= 600000: return;
+            case "macro" when a.Steps != null:
+                foreach (var step in a.Steps) ValidateAction(step, buttons, deviceCount, new HashSet<string>(visited));
+                return;
+            default: throw new InvalidDataException("Invalid action: " + a.Type);
+        }
     }
 }

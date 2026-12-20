@@ -89,7 +89,11 @@ public sealed class ServerService : IAsyncDisposable
         host.Map("/ws", async context => {
             if (!context.WebSockets.IsWebSocketRequest) { context.Response.StatusCode = 400; return; }
             using var socket = await context.WebSockets.AcceptWebSocketAsync();
-            var channel = Channel.CreateUnbounded<string>(new UnboundedChannelOptions { SingleReader = true });
+            var channel = Channel.CreateBounded<string>(new BoundedChannelOptions(16)
+            {
+                SingleReader = true,
+                FullMode = BoundedChannelFullMode.DropOldest
+            });
             Guid id = Guid.NewGuid();
             object state = audio.State();
             lock (broadcastGate)
