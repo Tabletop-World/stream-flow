@@ -33,11 +33,17 @@ public partial class MainWindow : Window
         timer.Start();
         Closed += (_, _) => timer.Stop();
     }
+    private sealed record ButtonRow(DeckButton Button, string? PreviewIcon)
+    {
+        public string Color => Button.Color;
+        public string Label => Button.Label;
+        public string Category => Button.Category;
+    }
     private void RefreshLists()
     {
-        foreach (var button in draft.Buttons) button.PreviewIcon = icons.Find(button.IconKey);
-        ButtonsList.ItemsSource = null; ButtonsList.ItemsSource = draft.Buttons;
-        MacrosList.ItemsSource = null; MacrosList.ItemsSource = draft.Buttons.Where(b => b.Action.Type == ActionTypes.Macro).ToList();
+        var rows = draft.Buttons.Select(b => new ButtonRow(b, icons.Find(b.IconKey))).ToList();
+        ButtonsList.ItemsSource = null; ButtonsList.ItemsSource = rows;
+        MacrosList.ItemsSource = null; MacrosList.ItemsSource = rows.Where(r => r.Button.Action.Type == ActionTypes.Macro).ToList();
     }
     private void MarkDirty() { dirty = true; Footer.Text = "Unsaved changes"; }
     private void RefreshDevices()
@@ -71,24 +77,24 @@ public partial class MainWindow : Window
         RefreshLists(); MarkDirty();
     }
     private void Add_Click(object sender, RoutedEventArgs e) => Edit(null);
-    private void Edit_Click(object sender, RoutedEventArgs e) { if (ButtonsList.SelectedItem is DeckButton b) Edit(b); }
+    private void Edit_Click(object sender, RoutedEventArgs e) { if (ButtonsList.SelectedItem is ButtonRow r) Edit(r.Button); }
     private void AddMacro_Click(object sender, RoutedEventArgs e) => Edit(null, true);
-    private void EditMacro_Click(object sender, RoutedEventArgs e) { if (MacrosList.SelectedItem is DeckButton b) Edit(b, true); }
+    private void EditMacro_Click(object sender, RoutedEventArgs e) { if (MacrosList.SelectedItem is ButtonRow r) Edit(r.Button, true); }
     private void Delete(DeckButton? b)
     {
         if (b == null) return;
         if (MessageBox.Show(this, $"Delete {b.Label}?", "Delete button", MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
         draft.Buttons.Remove(b); RefreshLists(); MarkDirty();
     }
-    private void Delete_Click(object sender, RoutedEventArgs e) => Delete(ButtonsList.SelectedItem as DeckButton);
-    private void DeleteMacro_Click(object sender, RoutedEventArgs e) => Delete(MacrosList.SelectedItem as DeckButton);
+    private void Delete_Click(object sender, RoutedEventArgs e) => Delete((ButtonsList.SelectedItem as ButtonRow)?.Button);
+    private void DeleteMacro_Click(object sender, RoutedEventArgs e) => Delete((MacrosList.SelectedItem as ButtonRow)?.Button);
     private void Move(int delta)
     {
-        if (ButtonsList.SelectedItem is not DeckButton b) return;
-        int i = draft.Buttons.IndexOf(b), j = i + delta;
+        if (ButtonsList.SelectedItem is not ButtonRow row) return;
+        int i = draft.Buttons.IndexOf(row.Button), j = i + delta;
         if (j < 0 || j >= draft.Buttons.Count) return;
         (draft.Buttons[i], draft.Buttons[j]) = (draft.Buttons[j], draft.Buttons[i]);
-        RefreshLists(); ButtonsList.SelectedItem = b; MarkDirty();
+        RefreshLists(); ButtonsList.SelectedIndex = j; MarkDirty();
     }
     private void Up_Click(object sender, RoutedEventArgs e) => Move(-1);
     private void Down_Click(object sender, RoutedEventArgs e) => Move(1);

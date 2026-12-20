@@ -14,7 +14,8 @@ public sealed class DiscoveryService : IDisposable
     public const int Port = 3002;
     private readonly CancellationTokenSource stop = new();
     private Task? worker;
-    public bool Broadcasting { get; private set; }
+    private volatile bool broadcasting;
+    public bool Broadcasting => broadcasting;
     public static string LocalIp()
     {
         return NetworkInterface.GetAllNetworkInterfaces()
@@ -34,12 +35,12 @@ public sealed class DiscoveryService : IDisposable
         {
             do
             {
-                try { await udp.SendAsync(beacon, new IPEndPoint(IPAddress.Broadcast, Port), stop.Token); Broadcasting = true; }
-                catch (SocketException) { Broadcasting = false; }
+                try { await udp.SendAsync(beacon, new IPEndPoint(IPAddress.Broadcast, Port), stop.Token); broadcasting = true; }
+                catch (SocketException) { broadcasting = false; }
             } while (await timer.WaitForNextTickAsync(stop.Token));
         }
         catch (OperationCanceledException) { }
-        finally { Broadcasting = false; }
+        finally { broadcasting = false; }
     });
     public void Dispose()
     {

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -9,7 +10,12 @@ public sealed class DeckConfig
     public List<string> Categories { get; set; } = new() { "Core", "Apps/Games", "Macros" };
     public List<string> AudioDevices { get; set; } = new();
     public List<DeckButton> Buttons { get; set; } = new();
-    public DeckConfig Clone() => JsonSerializer.Deserialize<DeckConfig>(JsonSerializer.Serialize(this, JsonSettings.Options), JsonSettings.Options)!;
+    public DeckConfig Clone() => new()
+    {
+        Categories = new(Categories),
+        AudioDevices = new(AudioDevices),
+        Buttons = Buttons.Select(b => b.Clone()).ToList()
+    };
 }
 
 public sealed class DeckButton
@@ -21,8 +27,17 @@ public sealed class DeckButton
     public string Category { get; set; } = "Core";
     public string? IconKey { get; set; }
     public string? IconUrl => IconKey == null ? null : "/api/icons/" + IconKey;
-    [JsonIgnore] public string? PreviewIcon { get; set; }
     public ActionSpec Action { get; set; } = new();
+    public DeckButton Clone() => new()
+    {
+        Id = Id,
+        Label = Label,
+        Icon = Icon,
+        Color = Color,
+        Category = Category,
+        IconKey = IconKey,
+        Action = Action.Clone()
+    };
     public override string ToString() => $"{Label}  ·  {Category}";
 }
 
@@ -48,6 +63,18 @@ public sealed class ActionSpec
     public int? DeviceIndex { get; set; }
     public int? Ms { get; set; }
     public List<ActionSpec>? Steps { get; set; }
+    public ActionSpec Clone() => new()
+    {
+        Type = Type,
+        Ref = Ref,
+        Direction = Direction,
+        Target = Target,
+        Command = Command,
+        Args = Args == null ? null : new(Args),
+        DeviceIndex = DeviceIndex,
+        Ms = Ms,
+        Steps = Steps?.Select(s => s.Clone()).ToList()
+    };
 }
 
 public static class JsonSettings

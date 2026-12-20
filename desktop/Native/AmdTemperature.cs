@@ -95,29 +95,4 @@ public static class AmdTemperature {
     }
     return null;
   });
-  public static string Diagnose() {
-    lock (Gate) {
-      bool initialized = false;
-      try {
-        int create = ADL_Main_Control_Create(Allocator, 1);
-        if (create != 0) return "ADL initialization: " + create;
-        initialized = true;
-        int count = 0;
-        int result = ADL_Adapter_NumberOfAdapters_Get(ref count);
-        string report = "Adapter query: " + result + ", count: " + count;
-        for (int i = 0; i < count; i++) {
-          int temp = 0;
-          int status = ADL_Overdrive6_Temperature_Get(i, ref temp);
-          Temperature reading = new Temperature { size = Marshal.SizeOf(typeof(Temperature)) };
-          int oldStatus = ADL_Overdrive5_Temperature_Get(i, 0, ref reading);
-          report += "; adapter " + i + " OD6=" + status + "/" + temp + " OD5=" + oldStatus + "/" + reading.value;
-        }
-        return report;
-      } catch (Exception e) { return e.Message; }
-      finally {
-        if (initialized) ADL_Main_Control_Destroy();
-        FreeAllocations();
-      }
-    }
-  }
 }

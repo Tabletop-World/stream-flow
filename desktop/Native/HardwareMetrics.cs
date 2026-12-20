@@ -18,6 +18,7 @@ public static class HardwareMetrics
         public ulong TotalPhysical, AvailablePhysical, TotalPageFile, AvailablePageFile, TotalVirtual, AvailableVirtual, AvailableExtendedVirtual;
     }
     [DllImport("kernel32.dll", CharSet = CharSet.Auto)] private static extern bool GlobalMemoryStatusEx(ref MemoryStatus status);
+    private static readonly object CpuGate = new();
     private static ulong previousIdle, previousTotal;
 
     public static object Sample(double? gpuLoad = null)
@@ -26,10 +27,13 @@ public static class HardwareMetrics
         if (GetSystemTimes(out var idle, out var kernel, out var user))
         {
             ulong total = kernel.Value + user.Value;
-            if (previousTotal != 0 && total > previousTotal)
-                cpu = Math.Clamp(100.0 * (1 - (double)(idle.Value - previousIdle) / (total - previousTotal)), 0, 100);
-            previousIdle = idle.Value;
-            previousTotal = total;
+            lock (CpuGate)
+            {
+                if (previousTotal != 0 && total > previousTotal)
+                    cpu = Math.Clamp(100.0 * (1 - (double)(idle.Value - previousIdle) / (total - previousTotal)), 0, 100);
+                previousIdle = idle.Value;
+                previousTotal = total;
+            }
         }
         var memory = new MemoryStatus { Length = (uint)Marshal.SizeOf<MemoryStatus>() };
         GlobalMemoryStatusEx(ref memory);
