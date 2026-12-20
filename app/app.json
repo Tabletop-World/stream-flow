@@ -6,6 +6,16 @@
     "version": "1.0.0",
     "orientation": "landscape",
     "userInterfaceStyle": "dark",
-    "android": { "package": "local.streamflow.deck" }
+    "ios": {
+      "bundleIdentifier": "local.streamflow.deck"
+    },
+    "android": {
+      "package": "local.streamflow.deck"
+    },
+    "extra": {
+      "eas": {
+        "projectId": "b76b5bd2-02aa-4258-a574-3bfe3edb1e02"
+      }
+    }
   }
 }

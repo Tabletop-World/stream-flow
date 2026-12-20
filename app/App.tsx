@@ -65,7 +65,6 @@ export default function App() {
 
   useEffect(() => {
     if (Platform.OS === 'android') {
-      NavigationBar.setBehaviorAsync('overlay-swipe');
       NavigationBar.setVisibilityAsync('hidden');
     }
     ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.LANDSCAPE);
@@ -78,7 +77,7 @@ export default function App() {
   }
   useEffect(() => {
     let active = true;
-    function addressFromLink(url: string | null) {
+    function addressFromLink(url: string | null | undefined) {
       if (!url || !url.startsWith('streamflow://connect?')) return null;
       const match = /[?&]address=([^&]+)/.exec(url);
       if (!match) return null;
@@ -87,7 +86,7 @@ export default function App() {
         return /^[a-zA-Z0-9.-]+(:\d{1,5})?$/.test(value) ? (value.includes(':') ? value : value + ':3001') : null;
       } catch { return null; }
     }
-    async function applyLink(url: string | null) {
+    async function applyLink(url: string | null | undefined) {
       const value = addressFromLink(url);
       if (!value || !active) return;
       const nextMode = value === USB_ADDRESS ? 'usb' : 'manual';
@@ -387,7 +386,7 @@ function PagedGrid({ width, columns, capacity, pageCount, children }: {
   width: number; columns: number; capacity: number; pageCount: number; children: React.ReactNode;
 }) {
   const [page, setPage] = useState(0);
-  const scroll = useRef<ScrollView>(null);
+  const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const tiles = React.Children.toArray(children);
   return <View style={styles.pager}>
     <ScrollView ref={scroll} horizontal pagingEnabled showsHorizontalScrollIndicator={false}
