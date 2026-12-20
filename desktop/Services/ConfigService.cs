@@ -52,6 +52,23 @@ public sealed class ConfigService
         }
         Saved?.Invoke(snapshot.Clone());
     }
+    public static void RemapAudioDevices(DeckConfig next, IReadOnlyList<string> previousDevices, List<string> selectedDevices)
+    {
+        var seen = new HashSet<ActionSpec>();
+        void Remap(ActionSpec a)
+        {
+            if (!seen.Add(a)) return;
+            if (a.Type == ActionTypes.AudioSet && a.DeviceIndex is int index)
+            {
+                if (index < 0 || index >= previousDevices.Count || !selectedDevices.Contains(previousDevices[index]))
+                    throw new InvalidOperationException("A macro or button uses a removed playback device. Update its action first.");
+                a.DeviceIndex = selectedDevices.IndexOf(previousDevices[index]);
+            }
+            if (a.Steps != null) foreach (var step in a.Steps) Remap(step);
+        }
+        foreach (var b in next.Buttons) Remap(b.Action);
+        next.AudioDevices = selectedDevices;
+    }
     public static void Validate(DeckConfig config)
     {
         var ids = new HashSet<string>(StringComparer.Ordinal);
@@ -93,13 +110,13 @@ public sealed class ConfigService
         }
         switch (a.Type)
         {
-            case "volume" when a.Direction is "up" or "down": return;
-            case "toggle" when a.Target is "sound" or "mic": return;
-            case "audioCycle": return;
-            case "audioSet" when a.DeviceIndex >= 0 && a.DeviceIndex < deviceCount: return;
-            case "launch" when !string.IsNullOrWhiteSpace(a.Command): return;
-            case "delay" when a.Ms is >= 0 and <= 600000: return;
-            case "macro" when a.Steps != null:
+            case ActionTypes.Volume when a.Direction is "up" or "down": return;
+            case ActionTypes.Toggle when a.Target is "sound" or "mic": return;
+            case ActionTypes.AudioCycle: return;
+            case ActionTypes.AudioSet when a.DeviceIndex >= 0 && a.DeviceIndex < deviceCount: return;
+            case ActionTypes.Launch when !string.IsNullOrWhiteSpace(a.Command): return;
+            case ActionTypes.Delay when a.Ms is >= 0 and <= 600000: return;
+            case ActionTypes.Macro when a.Steps != null:
                 foreach (var step in a.Steps) ValidateAction(step, buttons, deviceCount, new HashSet<string>(visited));
                 return;
             default: throw new InvalidDataException("Invalid action: " + a.Type);

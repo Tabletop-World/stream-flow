@@ -19,11 +19,12 @@ public partial class App : Application
         {
             var config = new ConfigService();
             var audio = new AudioService();
-            server = new ServerService(config, audio, new MetricsService(), new ActionService(audio, new LauncherService()));
+            var icons = new AppIconService(config.ConfigPath);
+            server = new ServerService(config, audio, new MetricsService(), new ActionService(audio, new LauncherService()), icons);
             await server.Start();
             discovery = new DiscoveryService();
             discovery.Start();
-            var window = new MainWindow(config, audio, server, discovery);
+            var window = new MainWindow(config, audio, server, discovery, icons);
             MainWindow = window;
             tray = new Forms.NotifyIcon {
                 Icon = System.Drawing.SystemIcons.Application,

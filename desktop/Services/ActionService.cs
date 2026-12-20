@@ -31,10 +31,10 @@ public sealed class ActionService
             }
             switch (action.Type)
             {
-                case "delay":
+                case ActionTypes.Delay:
                     await Task.Delay(action.Ms!.Value, token);
                     return;
-                case "macro":
+                case ActionTypes.Macro:
                     foreach (var step in action.Steps!) await Run(step, new HashSet<string>(visited));
                     return;
             }
@@ -43,11 +43,11 @@ public sealed class ActionService
             {
                 switch (action.Type)
                 {
-                    case "volume": audio.Volume(action.Direction == "up"); break;
-                    case "toggle": audio.Toggle(action.Target == "mic"); break;
-                    case "audioCycle": audio.Cycle(config.AudioDevices); break;
-                    case "audioSet": audio.SetOutput(config.AudioDevices[action.DeviceIndex!.Value]); break;
-                    case "launch": launcher.Launch(action.Command!, action.Args?.ToArray()); break;
+                    case ActionTypes.Volume: audio.Volume(action.Direction == "up"); break;
+                    case ActionTypes.Toggle: audio.Toggle(action.Target == "mic"); break;
+                    case ActionTypes.AudioCycle: audio.Cycle(config.AudioDevices); break;
+                    case ActionTypes.AudioSet: audio.SetOutput(config.AudioDevices[action.DeviceIndex!.Value]); break;
+                    case ActionTypes.Launch: launcher.Launch(action.Command!, action.Args?.ToArray()); break;
                     default: throw new InvalidOperationException("Unknown action.");
                 }
             }

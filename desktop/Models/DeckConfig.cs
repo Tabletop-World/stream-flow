@@ -26,6 +26,17 @@ public sealed class DeckButton
     public override string ToString() => $"{Label}  ·  {Category}";
 }
 
+public static class ActionTypes
+{
+    public const string Volume = "volume";
+    public const string Toggle = "toggle";
+    public const string AudioCycle = "audioCycle";
+    public const string AudioSet = "audioSet";
+    public const string Launch = "launch";
+    public const string Delay = "delay";
+    public const string Macro = "macro";
+}
+
 public sealed class ActionSpec
 {
     public string? Type { get; set; }

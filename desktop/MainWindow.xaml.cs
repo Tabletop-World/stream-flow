@@ -1,12 +1,8 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.IO;
 using System.Linq;
-using System.Runtime.InteropServices;
-using System.Threading.Tasks;
 using System.Windows;
-using System.Windows.Input;
 using System.Windows.Threading;
 using StreamFlow.Models;
 using StreamFlow.Services;
@@ -24,12 +20,12 @@ public partial class MainWindow : Window
     private DeckConfig draft;
     private bool dirty, loadingAudio, audioChanged;
     private string address = "";
-    public MainWindow(ConfigService config, AudioService audio, ServerService server, DiscoveryService discovery)
+    public MainWindow(ConfigService config, AudioService audio, ServerService server, DiscoveryService discovery, AppIconService icons)
     {
         InitializeComponent();
         WindowAppearance.UseDarkTitleBar(this);
         this.config = config; this.audio = audio; this.server = server; this.discovery = discovery;
-        icons = new AppIconService(config.ConfigPath);
+        this.icons = icons;
         draft = config.Get();
         RefreshLists(); RefreshDevices(); RefreshConnection();
         OutputsList.SelectionChanged += (_, _) => { if (!loadingAudio) { audioChanged = true; MarkDirty(); } };
@@ -41,7 +37,7 @@ public partial class MainWindow : Window
     {
         foreach (var button in draft.Buttons) button.PreviewIcon = icons.Find(button.IconKey);
         ButtonsList.ItemsSource = null; ButtonsList.ItemsSource = draft.Buttons;
-        MacrosList.ItemsSource = null; MacrosList.ItemsSource = draft.Buttons.Where(b => b.Action.Type == "macro").ToList();
+        MacrosList.ItemsSource = null; MacrosList.ItemsSource = draft.Buttons.Where(b => b.Action.Type == ActionTypes.Macro).ToList();
     }
     private void MarkDirty() { dirty = true; Footer.Text = "Unsaved changes"; }
     private void RefreshDevices()
@@ -60,10 +56,10 @@ public partial class MainWindow : Window
     }
     private void RefreshConnection()
     {
-        string next = $"http://{DiscoveryService.LocalIp()}:3001";
+        string next = $"http://{DiscoveryService.LocalIp()}:{ServerService.Port}";
         if (next != address) { address = next; QrImage.Source = QrCode.Render(address); }
         AddressText.Text = address;
-        StatusText.Text = $"{server.ClientCount} connected client(s)  ·  UDP beacon {(discovery.Broadcasting ? "sending" : "unavailable")} on 3002";
+        StatusText.Text = $"{server.ClientCount} connected client(s)  ·  UDP beacon {(discovery.Broadcasting ? "sending" : "unavailable")} on {DiscoveryService.Port}";
     }
     private void Error(Exception ex) => MessageBox.Show(this, ex.Message, "Stream Flow", MessageBoxButton.OK, MessageBoxImage.Warning);
     private void Edit(DeckButton? button, bool macro = false, string? command = null, List<string>? args = null, string? label = null, string? shortcut = null)
@@ -105,18 +101,7 @@ public partial class MainWindow : Window
             if (audioChanged)
             {
                 var selected = OutputsList.SelectedItems.Cast<string>().ToList();
-                void Remap(ActionSpec a)
-                {
-                    if (a.Type == "audioSet" && a.DeviceIndex is int index)
-                    {
-                        if (index < 0 || index >= draft.AudioDevices.Count || !selected.Contains(draft.AudioDevices[index]))
-                            throw new InvalidOperationException("A macro or button uses a removed playback device. Update its action first.");
-                        a.DeviceIndex = selected.IndexOf(draft.AudioDevices[index]);
-                    }
-                    if (a.Steps != null) foreach (var step in a.Steps) Remap(step);
-                }
-                foreach (var b in next.Buttons) Remap(b.Action);
-                next.AudioDevices = selected;
+                ConfigService.RemapAudioDevices(next, draft.AudioDevices, selected);
             }
             config.Save(next); draft = next; audioChanged = false; dirty = false;
             RefreshLists(); Footer.Text = "Changes saved and sent to connected clients.";
@@ -152,20 +137,7 @@ public partial class MainWindow : Window
         UsbStatus.Text = "Running adb…";
         try
         {
-            string result = await Task.Run(async () => {
-                using var process = new Process { StartInfo = new ProcessStartInfo("adb") {
-                    UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true
-                } };
-                process.StartInfo.ArgumentList.Add("reverse");
-                process.StartInfo.ArgumentList.Add("tcp:3001"); process.StartInfo.ArgumentList.Add("tcp:3001");
-                process.Start();
-                var stdout = process.StandardOutput.ReadToEndAsync();
-                var stderr = process.StandardError.ReadToEndAsync();
-                await process.WaitForExitAsync();
-                string output = await stdout, error = await stderr;
-                if (process.ExitCode != 0) throw new InvalidOperationException(error.Trim());
-                return output.Trim();
-            });
+            string result = await UsbService.EnableReverseAsync(ServerService.Port);
             UsbStatus.Text = "USB ready. Select USB mode on the phone." + (result.Length > 0 ? " " + result : "");
         }
         catch (Exception ex) { UsbStatus.Text = "USB setup failed. Ensure adb is on PATH and one authorized device is connected. " + ex.Message; }
@@ -188,16 +160,9 @@ public partial class MainWindow : Window
                 List<string>? args = null;
                 if (ext == ".lnk")
                 {
-                    var type = Type.GetTypeFromProgID("WScript.Shell") ?? throw new InvalidOperationException("Shortcut support unavailable.");
-                    object shell = Activator.CreateInstance(type)!;
-                    object shortcut = ((dynamic)shell).CreateShortcut(file);
-                    try
-                    {
-                        command = (string)((dynamic)shortcut).TargetPath;
-                        string raw = (string)((dynamic)shortcut).Arguments;
-                        args = ShortcutArguments.Split(raw);
-                    }
-                    finally { Marshal.ReleaseComObject(shortcut); Marshal.ReleaseComObject(shell); }
+                    var info = ShortcutArguments.Resolve(file);
+                    command = info.TargetPath;
+                    args = info.Arguments;
                     if (string.IsNullOrWhiteSpace(command)) throw new InvalidOperationException("Shortcut has no launch target.");
                 }
                 Edit(null, false, command, args, label, ext == ".lnk" ? file : null);

@@ -29,17 +29,11 @@ public sealed class AppIconService
             if (shortcut == null && command?.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) == true)
                 shortcut = command;
             string? location = null;
-            if (shortcut != null && File.Exists(shortcut) &&
-                Type.GetTypeFromProgID("WScript.Shell") is Type shellType)
+            if (shortcut != null && File.Exists(shortcut))
             {
-                object shell = Activator.CreateInstance(shellType)!;
-                object link = ((dynamic)shell).CreateShortcut(shortcut);
-                try
-                {
-                    location = (string)((dynamic)link).IconLocation;
-                    if (command == shortcut) command = (string)((dynamic)link).TargetPath;
-                }
-                finally { Marshal.ReleaseComObject(link); Marshal.ReleaseComObject(shell); }
+                var info = ShortcutArguments.Resolve(shortcut);
+                location = info.IconLocation;
+                if (command == shortcut) command = info.TargetPath;
             }
             if (!string.IsNullOrWhiteSpace(location))
             {

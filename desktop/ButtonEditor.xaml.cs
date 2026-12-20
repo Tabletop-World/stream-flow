@@ -35,7 +35,7 @@ public partial class ButtonEditor : Window
         ColorBox.Text = button?.Color ?? "#355c8a";
         DirectionBox.ItemsSource = new[] { "up", "down" };
         TargetBox.ItemsSource = new[] { "sound", "mic" };
-        var action = button?.Action ?? new ActionSpec { Type = macro ? "macro" : command != null ? "launch" : "volume", Command = command, Args = args };
+        var action = button?.Action ?? new ActionSpec { Type = macro ? ActionTypes.Macro : command != null ? ActionTypes.Launch : ActionTypes.Volume, Command = command, Args = args };
         DirectionBox.SelectedItem = action.Direction ?? "up";
         TargetBox.SelectedItem = action.Target ?? "sound";
         CommandBox.Text = action.Command ?? "";
@@ -45,13 +45,13 @@ public partial class ButtonEditor : Window
         RefBox.ItemsSource = config.Buttons.Where(b => b.Id != button?.Id).ToList();
         if (action.Steps != null) foreach (var step in action.Steps) steps.Add(Item(step));
         RefreshSteps();
-        TypeBox.ItemsSource = new[] { "volume", "toggle", "audioCycle", "audioSet", "launch", "macro" };
+        TypeBox.ItemsSource = new[] { ActionTypes.Volume, ActionTypes.Toggle, ActionTypes.AudioCycle, ActionTypes.AudioSet, ActionTypes.Launch, ActionTypes.Macro };
         TypeBox.SelectedItem = action.Type;
         UpdatePanels();
     }
     private StepItem Item(ActionSpec step) => new(step, step.Ref != null
         ? "Action · " + (config.Buttons.FirstOrDefault(b => b.Id == step.Ref)?.Label ?? step.Ref)
-        : step.Type == "delay" ? $"Delay · {step.Ms} ms" : $"Action · {step.Type}");
+        : step.Type == ActionTypes.Delay ? $"Delay · {step.Ms} ms" : $"Action · {step.Type}");
     private void RefreshSteps() { StepsList.ItemsSource = null; StepsList.ItemsSource = steps; }
     private void TypeChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e) => UpdatePanels();
     private void Color_Click(object sender, RoutedEventArgs e)
@@ -62,11 +62,11 @@ public partial class ButtonEditor : Window
     {
         if (TypeBox == null || DirectionPanel == null) return;
         string? type = TypeBox.SelectedItem as string;
-        DirectionPanel.Visibility = type == "volume" ? Visibility.Visible : Visibility.Collapsed;
-        TargetPanel.Visibility = type == "toggle" ? Visibility.Visible : Visibility.Collapsed;
-        LaunchPanel.Visibility = type == "launch" ? Visibility.Visible : Visibility.Collapsed;
-        DevicePanel.Visibility = type == "audioSet" ? Visibility.Visible : Visibility.Collapsed;
-        MacroPanel.Visibility = type == "macro" ? Visibility.Visible : Visibility.Collapsed;
+        DirectionPanel.Visibility = type == ActionTypes.Volume ? Visibility.Visible : Visibility.Collapsed;
+        TargetPanel.Visibility = type == ActionTypes.Toggle ? Visibility.Visible : Visibility.Collapsed;
+        LaunchPanel.Visibility = type == ActionTypes.Launch ? Visibility.Visible : Visibility.Collapsed;
+        DevicePanel.Visibility = type == ActionTypes.AudioSet ? Visibility.Visible : Visibility.Collapsed;
+        MacroPanel.Visibility = type == ActionTypes.Macro ? Visibility.Visible : Visibility.Collapsed;
     }
     private void AddRef_Click(object sender, RoutedEventArgs e)
     {
@@ -75,7 +75,7 @@ public partial class ButtonEditor : Window
     private void AddDelay_Click(object sender, RoutedEventArgs e)
     {
         if (int.TryParse(DelayBox.Text, out int ms) && ms is >= 0 and <= 600000)
-        { steps.Add(Item(new ActionSpec { Type = "delay", Ms = ms })); RefreshSteps(); }
+        { steps.Add(Item(new ActionSpec { Type = ActionTypes.Delay, Ms = ms })); RefreshSteps(); }
         else MessageBox.Show(this, "Enter a delay between 0 and 600000 ms.");
     }
     private void MoveStep(int delta)
@@ -96,13 +96,13 @@ public partial class ButtonEditor : Window
         var action = new ActionSpec { Type = type };
         switch (type)
         {
-            case "volume": action.Direction = DirectionBox.SelectedItem as string; break;
-            case "toggle": action.Target = TargetBox.SelectedItem as string; break;
-            case "launch":
+            case ActionTypes.Volume: action.Direction = DirectionBox.SelectedItem as string; break;
+            case ActionTypes.Toggle: action.Target = TargetBox.SelectedItem as string; break;
+            case ActionTypes.Launch:
                 action.Command = CommandBox.Text.Trim();
                 action.Args = ArgsBox.Text.Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries).ToList(); break;
-            case "audioSet": action.DeviceIndex = DeviceBox.SelectedIndex; break;
-            case "macro": action.Steps = steps.Select(s => s.Action).ToList(); break;
+            case ActionTypes.AudioSet: action.DeviceIndex = DeviceBox.SelectedIndex; break;
+            case ActionTypes.Macro: action.Steps = steps.Select(s => s.Action).ToList(); break;
         }
         var candidate = new DeckButton {
             Id = IdBox.Text.Trim(), Label = LabelBox.Text.Trim(), Category = CategoryBox.SelectedItem as string ?? "Core",
@@ -110,8 +110,8 @@ public partial class ButtonEditor : Window
         };
         try { ConfigService.ValidateButton(candidate, config, original?.Id); }
         catch (Exception ex) { MessageBox.Show(this, ex.Message); return; }
-        candidate.IconKey = type == "launch"
-            ? (original?.Action.Type == "launch" && original.Action.Command == action.Command ? original.IconKey : null)
+        candidate.IconKey = type == ActionTypes.Launch
+            ? (original?.Action.Type == ActionTypes.Launch && original.Action.Command == action.Command ? original.IconKey : null)
                 ?? icons.Extract(action.Command, action.Command == droppedCommand ? shortcut : null)
             : null;
         Result = candidate;

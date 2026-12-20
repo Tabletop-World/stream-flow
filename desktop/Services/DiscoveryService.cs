@@ -11,6 +11,7 @@ namespace StreamFlow.Services;
 
 public sealed class DiscoveryService : IDisposable
 {
+    public const int Port = 3002;
     private readonly CancellationTokenSource stop = new();
     private Task? worker;
     public bool Broadcasting { get; private set; }
@@ -27,13 +28,13 @@ public sealed class DiscoveryService : IDisposable
     }
     public void Start() => worker = Task.Run(async () => {
         using var udp = new UdpClient { EnableBroadcast = true };
-        byte[] beacon = Encoding.UTF8.GetBytes($"STREAM_FLOW|3001|{Environment.MachineName}");
+        byte[] beacon = Encoding.UTF8.GetBytes($"STREAM_FLOW|{ServerService.Port}|{Environment.MachineName}");
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(2));
         try
         {
             do
             {
-                try { await udp.SendAsync(beacon, new IPEndPoint(IPAddress.Broadcast, 3002), stop.Token); Broadcasting = true; }
+                try { await udp.SendAsync(beacon, new IPEndPoint(IPAddress.Broadcast, Port), stop.Token); Broadcasting = true; }
                 catch (SocketException) { Broadcasting = false; }
             } while (await timer.WaitForNextTickAsync(stop.Token));
         }

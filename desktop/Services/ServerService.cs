@@ -18,6 +18,7 @@ namespace StreamFlow.Services;
 
 public sealed class ServerService : IAsyncDisposable
 {
+    public const int Port = 3001;
     private readonly ConfigService config;
     private readonly AudioService audio;
     private readonly MetricsService metrics;
@@ -29,10 +30,9 @@ public sealed class ServerService : IAsyncDisposable
     private WebApplication? host;
     private Task? sampler;
     public int ClientCount => clients.Count;
-    public ServerService(ConfigService config, AudioService audio, MetricsService metrics, ActionService actions)
+    public ServerService(ConfigService config, AudioService audio, MetricsService metrics, ActionService actions, AppIconService icons)
     {
-        this.config = config; this.audio = audio; this.metrics = metrics; this.actions = actions;
-        icons = new AppIconService(config.ConfigPath);
+        this.config = config; this.audio = audio; this.metrics = metrics; this.actions = actions; this.icons = icons;
         config.Saved += OnSaved;
     }
     private void OnSaved(DeckConfig value) => Broadcast("config", value);
@@ -49,26 +49,9 @@ public sealed class ServerService : IAsyncDisposable
         var builder = WebApplication.CreateSlimBuilder();
         builder.Logging.ClearProviders();
         host = builder.Build();
-        host.Urls.Add("http://0.0.0.0:3001");
+        host.Urls.Add($"http://0.0.0.0:{Port}");
         host.UseWebSockets();
-        host.MapGet("/", (HttpContext context) => {
-            string address = context.Request.Host.Value;
-            string encoded = WebUtility.HtmlEncode(address);
-            string link = WebUtility.HtmlEncode("streamflow://connect?address=" + Uri.EscapeDataString(address));
-            return Results.Content($$"""
-                <!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
-                <title>Stream Flow</title><style>
-                body{background:#101722;color:#edf4ff;font:18px system-ui;margin:2rem auto;padding:1rem;max-width:32rem}
-                a,button{display:inline-block;background:#30496b;color:white;padding:.7rem 1rem;border:0;border-radius:.5rem;margin:.3rem 0}
-                input{font:inherit;width:100%;box-sizing:border-box;padding:.6rem}
-                </style></head><body><h1>Stream Flow</h1><p>Connect your phone to this PC.</p>
-                <input id="address" readonly value="{{encoded}}" aria-label="PC address">
-                <button onclick="let a=document.getElementById('address');a.select();document.execCommand('copy')">Copy address</button>
-                <a href="{{link}}">Open Stream Flow</a>
-                <p>If the app does not open, copy the address into Server settings in Stream Flow.</p>
-                </body></html>
-                """, "text/html");
-        });
+        host.MapGet("/", (HttpContext context) => Results.Content(LandingPageHtml(context.Request.Host.Value), "text/html"));
         host.MapGet("/api/config", () => Results.Json(config.Get(), JsonSettings.Options));
         host.MapGet("/api/icons/{key}", (string key, HttpContext context) => {
             string? path = icons.Find(key);
@@ -128,18 +111,38 @@ public sealed class ServerService : IAsyncDisposable
             }
         });
         await host.StartAsync();
-        sampler = Task.Run(async () => {
-            using var timer = new PeriodicTimer(TimeSpan.FromSeconds(2));
-            try
+        sampler = Task.Run(RunSampler);
+    }
+    private static string LandingPageHtml(string address)
+    {
+        string encoded = WebUtility.HtmlEncode(address);
+        string link = WebUtility.HtmlEncode("streamflow://connect?address=" + Uri.EscapeDataString(address));
+        return $$"""
+            <!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
+            <title>Stream Flow</title><style>
+            body{background:#101722;color:#edf4ff;font:18px system-ui;margin:2rem auto;padding:1rem;max-width:32rem}
+            a,button{display:inline-block;background:#30496b;color:white;padding:.7rem 1rem;border:0;border-radius:.5rem;margin:.3rem 0}
+            input{font:inherit;width:100%;box-sizing:border-box;padding:.6rem}
+            </style></head><body><h1>Stream Flow</h1><p>Connect your phone to this PC.</p>
+            <input id="address" readonly value="{{encoded}}" aria-label="PC address">
+            <button onclick="let a=document.getElementById('address');a.select();document.execCommand('copy')">Copy address</button>
+            <a href="{{link}}">Open Stream Flow</a>
+            <p>If the app does not open, copy the address into Server settings in Stream Flow.</p>
+            </body></html>
+            """;
+    }
+    private async Task RunSampler()
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(2));
+        try
+        {
+            do
             {
-                do
-                {
-                    try { Broadcast("audio", audio.State()); Broadcast("metrics", metrics.Sample()); }
-                    catch (Exception) { /* A missing sensor should not stop subsequent samples. */ }
-                } while (await timer.WaitForNextTickAsync(stop.Token));
-            }
-            catch (OperationCanceledException) { }
-        });
+                try { Broadcast("audio", audio.State()); Broadcast("metrics", metrics.Sample()); }
+                catch (Exception) { /* A missing sensor should not stop subsequent samples. */ }
+            } while (await timer.WaitForNextTickAsync(stop.Token));
+        }
+        catch (OperationCanceledException) { }
     }
     public async ValueTask DisposeAsync()
     {
