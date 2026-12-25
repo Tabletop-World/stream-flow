@@ -24,15 +24,18 @@ public sealed class ServerService : IAsyncDisposable
     private readonly MetricsService metrics;
     private readonly ActionService actions;
     private readonly AppIconService icons;
+    private readonly PairingService pairing;
     private readonly ConcurrentDictionary<Guid, Channel<string>> clients = new();
     private readonly object broadcastGate = new();
     private readonly CancellationTokenSource stop = new();
     private WebApplication? host;
     private Task? sampler;
     public int ClientCount => clients.Count;
-    public ServerService(ConfigService config, AudioService audio, MetricsService metrics, ActionService actions, AppIconService icons)
+    public string PairingCode => pairing.Code;
+    public ServerService(ConfigService config, AudioService audio, MetricsService metrics, ActionService actions, AppIconService icons,
+        PairingService pairing)
     {
-        this.config = config; this.audio = audio; this.metrics = metrics; this.actions = actions; this.icons = icons;
+        this.config = config; this.audio = audio; this.metrics = metrics; this.actions = actions; this.icons = icons; this.pairing = pairing;
         config.Saved += OnSaved;
     }
     private void OnSaved(DeckConfig value) => Broadcast("config", value);
@@ -50,8 +53,22 @@ public sealed class ServerService : IAsyncDisposable
         builder.Logging.ClearProviders();
         host = builder.Build();
         host.Urls.Add($"http://0.0.0.0:{Port}");
+        // Only the landing page and the unguessable icon URLs are public. A custom header also keeps other websites out.
+        host.Use(async (context, next) => {
+            bool open = context.Request.Path == "/" || context.Request.Path.StartsWithSegments("/api/icons");
+            if (!open && !pairing.Matches(context.Request.Headers[PairingService.Header]))
+            {
+                context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                await context.Response.WriteAsJsonAsync(new { error = "Pairing code required." });
+                return;
+            }
+            await next(context);
+        });
         host.UseWebSockets();
-        host.MapGet("/", (HttpContext context) => Results.Content(LandingPageHtml(context.Request.Host.Value), "text/html"));
+        host.MapGet("/", (HttpContext context) => {
+            string? code = context.Request.Query["code"];
+            return Results.Content(LandingPageHtml(context.Request.Host.Value, pairing.Matches(code) ? code : null), "text/html");
+        });
         host.MapGet("/api/config", () => Results.Json(config.Get(), JsonSettings.Options));
         host.MapGet("/api/icons/{key}", (string key, HttpContext context) => {
             string? path = icons.Find(key);
@@ -113,10 +130,12 @@ public sealed class ServerService : IAsyncDisposable
         await host.StartAsync();
         sampler = Task.Run(RunSampler);
     }
-    private static string LandingPageHtml(string address)
+    private static string LandingPageHtml(string address, string? code)
     {
         string encoded = WebUtility.HtmlEncode(address);
-        string link = WebUtility.HtmlEncode("streamflow://connect?address=" + Uri.EscapeDataString(address));
+        string link = WebUtility.HtmlEncode("streamflow://connect?address=" + Uri.EscapeDataString(address)
+            + (code == null ? "" : "&code=" + code));
+        string hint = code == null ? "the pairing code shown on the PC" : $"pairing code <b>{code}</b>";
         return $$"""
             <!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
             <title>Stream Flow</title><style>
@@ -127,7 +146,7 @@ public sealed class ServerService : IAsyncDisposable
             <input id="address" readonly value="{{encoded}}" aria-label="PC address">
             <button onclick="let a=document.getElementById('address');a.select();document.execCommand('copy')">Copy address</button>
             <a href="{{link}}">Open Stream Flow</a>
-            <p>If the app does not open, copy the address into Server settings in Stream Flow.</p>
+            <p>If the app does not open, enter the address and {{hint}} in Connection settings in Stream Flow.</p>
             </body></html>
             """;
     }

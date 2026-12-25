@@ -10,7 +10,13 @@
       "bundleIdentifier": "local.streamflow.deck"
     },
     "android": {
-      "package": "local.streamflow.deck"
-    }
+      "package": "local.streamflow.deck",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-foreground.png",
+        "monochromeImage": "./assets/adaptive-monochrome.png",
+        "backgroundColor": "#16233B"
+      }
+    },
+    "icon": "./assets/icon.png"
   }
 }

@@ -20,14 +20,15 @@ public partial class App : Application
             var config = new ConfigService();
             var audio = new AudioService();
             var icons = new AppIconService(config.ConfigPath);
-            server = new ServerService(config, audio, new MetricsService(), new ActionService(audio, new LauncherService()), icons);
+            server = new ServerService(config, audio, new MetricsService(), new ActionService(audio, new LauncherService()), icons, new PairingService());
             await server.Start();
             discovery = new DiscoveryService();
             discovery.Start();
             var window = new MainWindow(config, audio, server, discovery, icons);
             MainWindow = window;
+            using var iconStream = GetResourceStream(new Uri("pack://application:,,,/StreamFlow;component/Assets/app.ico")).Stream;
             tray = new Forms.NotifyIcon {
-                Icon = System.Drawing.SystemIcons.Application,
+                Icon = new System.Drawing.Icon(iconStream, Forms.SystemInformation.SmallIconSize),
                 Text = "Stream Flow", Visible = true,
                 ContextMenuStrip = new Forms.ContextMenuStrip()
             };

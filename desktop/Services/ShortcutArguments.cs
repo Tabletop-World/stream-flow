@@ -4,7 +4,7 @@ using System.Runtime.InteropServices;
 
 namespace StreamFlow.Services;
 
-public sealed record ShortcutInfo(string TargetPath, List<string> Arguments, string IconLocation);
+public sealed record ShortcutInfo(string TargetPath, List<string> Arguments, string IconLocation, string WorkingDirectory);
 
 public static class ShortcutArguments
 {
@@ -21,7 +21,8 @@ public static class ShortcutArguments
             string target = (string)((dynamic)shortcut).TargetPath ?? "";
             string rawArgs = (string)((dynamic)shortcut).Arguments ?? "";
             string iconLocation = (string)((dynamic)shortcut).IconLocation ?? "";
-            return new ShortcutInfo(target, Split(rawArgs), iconLocation);
+            string workingDirectory = (string)((dynamic)shortcut).WorkingDirectory ?? "";
+            return new ShortcutInfo(target, Split(rawArgs), iconLocation, workingDirectory);
         }
         finally
         {

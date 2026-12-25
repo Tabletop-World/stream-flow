@@ -26,6 +26,15 @@ const USB_ADDRESS = '127.0.0.1:3001';
 const STORAGE_KEY = 'stream-flow-address';
 const MODE_KEY = 'stream-flow-connection-mode';
 const MANUAL_KEY = 'stream-flow-manual-address';
+const CODE_KEY = 'stream-flow-pairing-code';
+const CODE_HEADER = 'X-Stream-Flow-Code';
+// React Native accepts request headers as a third argument, which the browser types leave out.
+const NativeWebSocket = WebSocket as unknown as new (
+  url: string, protocols: null, options: { headers: Record<string, string> }) => WebSocket;
+function cleanCode(value: string) {
+  const code = value.toUpperCase().replace(/[\s-]/g, '');
+  return /^[A-Z0-9]{10}$/.test(code) ? code : null;
+}
 type ConnectionMode = 'auto' | 'manual' | 'usb';
 const modes: { id: ConnectionMode; label: string; icon: string }[] = [
   { id: 'auto', label: 'Wi-Fi Auto', icon: 'wifi' },
@@ -58,6 +67,9 @@ export default function App() {
   const [metrics, setMetrics] = useState<Metrics | null>(null);
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
+  const [code, setCode] = useState('');
+  const [draftCode, setDraftCode] = useState('');
+  const [needsCode, setNeedsCode] = useState(false);
   const [servers, setServers] = useState<DiscoveredServer[]>([]);
   const addressRef = useRef('');
   addressRef.current = address;
@@ -90,16 +102,21 @@ export default function App() {
       const value = addressFromLink(url);
       if (!value || !active) return;
       const nextMode = value === USB_ADDRESS ? 'usb' : 'manual';
+      const linkCode = cleanCode(/[?&]code=([^&]+)/.exec(url || '')?.[1] || '');
       await AsyncStorage.multiSet([[STORAGE_KEY, value], [MODE_KEY, nextMode],
-        ...(nextMode === 'manual' ? [[MANUAL_KEY, value] as [string, string]] : [])]);
+        ...(nextMode === 'manual' ? [[MANUAL_KEY, value] as [string, string]] : []),
+        ...(linkCode ? [[CODE_KEY, linkCode] as [string, string]] : [])]);
       if (active) {
+        if (linkCode) { setCode(linkCode); setDraftCode(linkCode); }
         setMode(nextMode); setDraftMode(nextMode); setAddress(value);
         if (nextMode === 'manual') { setManualAddress(value); setDraft(value); }
         setSettings(false);
       }
     }
-    Promise.all([AsyncStorage.multiGet([STORAGE_KEY, MODE_KEY, MANUAL_KEY]), Linking.getInitialURL()]).then(async ([entries, url]) => {
+    Promise.all([AsyncStorage.multiGet([STORAGE_KEY, MODE_KEY, MANUAL_KEY, CODE_KEY]), Linking.getInitialURL()]).then(async ([entries, url]) => {
       if (!active) return;
+      const savedCode = entries.find(([key]) => key === CODE_KEY)?.[1] || '';
+      setCode(savedCode); setDraftCode(savedCode);
       if (addressFromLink(url)) { await applyLink(url); return; }
       const saved = Object.fromEntries(entries) as Record<string, string | null>;
       const oldAddress = saved[STORAGE_KEY];
@@ -155,30 +172,28 @@ export default function App() {
     setConfig(null);
     setAudio(null);
     setMetrics(null);
+    setNeedsCode(false);
     if (!address) return;
     let stopped = false;
     let socket: WebSocket | null = null;
     let retry: ReturnType<typeof setTimeout> | undefined;
     const base = 'http://' + address;
-    function connect() {
+    const headers = { [CODE_HEADER]: code };
+    async function connect() {
       if (stopped) return;
-      let receivedConfig = false;
-      socket = new WebSocket('ws://' + address + '/ws');
-      socket.onopen = async () => {
+      // A failed WebSocket handshake hides its status, so check the pairing code over HTTP first.
+      const abort = new AbortController();
+      const timeout = setTimeout(() => abort.abort(), 8000);
+      try {
+        const response = await fetch(base + '/api/config', { headers, signal: abort.signal });
         if (stopped) return;
-        try {
-          const response = await fetch(base + '/api/config');
-          if (!response.ok) throw new Error('Config unavailable');
-          const data: Config = await response.json();
-          if (stopped) return;
-          if (!receivedConfig) {
-            setConfig(data);
-          }
-          setConnected(true);
-        } catch {
-          socket?.close();
-        }
-      };
+        if (response.status === 401) { setNeedsCode(true); return; }
+        if (!response.ok) throw new Error('Config unavailable');
+      } catch {
+        if (!stopped) retry = setTimeout(connect, 2500);
+        return;
+      } finally { clearTimeout(timeout); }
+      socket = new NativeWebSocket('ws://' + address + '/ws', null, { headers });
       socket.onmessage = event => {
         if (stopped) return;
         try {
@@ -186,7 +201,6 @@ export default function App() {
           if (message.type === 'audio') setAudio(message.data);
           if (message.type === 'metrics') setMetrics(message.data);
           if (message.type === 'config' && Array.isArray(message.data?.buttons)) {
-            receivedConfig = true;
             const data: Config = message.data;
             setConfig(data);
             setConnected(true);
@@ -206,16 +220,25 @@ export default function App() {
       if (retry) clearTimeout(retry);
       socket?.close();
     };
-  }, [address]);
+  }, [address, code]);
+
+  useEffect(() => {
+    if (!needsCode) return;
+    openSettings();
+    setSettingsError('Enter the pairing code from the Phone page on the PC, or scan its QR code.');
+  }, [needsCode]);
 
   function openSettings() {
     setDraftMode(mode || 'manual');
     setDraft(manualAddress);
+    setDraftCode(code);
     setSettingsError('');
     setSettings(true);
   }
   async function saveConnection() {
     let nextAddress = '';
+    const nextCode = cleanCode(draftCode);
+    if (draftCode.trim() && !nextCode) { setSettingsError('The pairing code has 10 letters and digits.'); return; }
     if (draftMode === 'manual') {
       const value = draft.trim().replace(/^https?:\/\//, '').replace(/\/$/, '');
       if (!/^[a-zA-Z0-9.-]+(:\d{1,5})?$/.test(value)) {
@@ -227,17 +250,18 @@ export default function App() {
       if (!discovery) { setSettingsError('Wi-Fi Auto requires an Android development build.'); return; }
       nextAddress = servers.find(server => server.address === address)?.address || servers[0]?.address || '';
     }
-    const entries: [string, string][] = [[MODE_KEY, draftMode], [STORAGE_KEY, nextAddress]];
+    const entries: [string, string][] = [[MODE_KEY, draftMode], [STORAGE_KEY, nextAddress], [CODE_KEY, nextCode || '']];
     if (draftMode === 'manual') entries.push([MANUAL_KEY, nextAddress]);
     await AsyncStorage.multiSet(entries);
     if (draftMode === 'manual') { setManualAddress(nextAddress); setDraft(nextAddress); }
-    setMode(draftMode); setAddress(nextAddress);
+    setMode(draftMode); setAddress(nextAddress); setCode(nextCode || '');
     setSettings(false);
   }
   async function selectServer(server: DiscoveredServer) {
     try {
-      await AsyncStorage.setItem(STORAGE_KEY, server.address);
-      setAddress(server.address);
+      const nextCode = cleanCode(draftCode) || code;
+      await AsyncStorage.multiSet([[STORAGE_KEY, server.address], [CODE_KEY, nextCode]]);
+      setAddress(server.address); setCode(nextCode);
       setSettings(false);
     } catch { setSettingsError('Could not save the selected PC.'); }
   }
@@ -246,7 +270,8 @@ export default function App() {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     setBusy(button.id);
     try {
-      const response = await fetch('http://' + address + '/api/actions/' + encodeURIComponent(button.id), { method: 'POST' });
+      const response = await fetch('http://' + address + '/api/actions/' + encodeURIComponent(button.id),
+        { method: 'POST', headers: { [CODE_HEADER]: code } });
       if (!response.ok) {
         const body = await response.json();
         throw new Error(body.error || 'Action failed');
@@ -280,7 +305,7 @@ export default function App() {
       <StatusBar hidden />
       <View style={styles.top}>
         <View style={styles.brand}>
-          <View style={styles.brandIcon}><Icon name="view-grid" color="#90b8ff" size={23} /></View>
+          <Image source={require('./assets/icon.png')} style={styles.brandIcon} />
           <View><Text style={styles.brandTitle}>STREAM FLOW</Text><Text style={styles.subtle}>Desktop deck</Text></View>
         </View>
         <View style={styles.stats}>
@@ -321,7 +346,7 @@ export default function App() {
         </PagedGrid>}
       </View> : <View style={styles.empty}>
         <ActivityIndicator color="#90b8ff" />
-        <Text style={styles.emptyTitle}>Waiting for PC</Text>
+        <Text style={styles.emptyTitle}>{needsCode ? 'Pairing code needed' : 'Waiting for PC'}</Text>
         <Text style={styles.subtle}>{address || (mode === 'auto' ? 'Searching on Wi-Fi…' : 'Loading settings')}</Text>
       </View>}
       {!!notice && <View style={styles.notice}><Text style={styles.noticeText}>{notice}</Text></View>}
@@ -357,6 +382,9 @@ export default function App() {
             {draftMode === 'usb' && <Text style={styles.dialogText}>
               Connect through USB using {USB_ADDRESS}. Set up adb reverse on the PC first.
             </Text>}
+            <Text style={styles.dialogText}>Pairing code from the PC's Phone page</Text>
+            <TextInput value={draftCode} onChangeText={setDraftCode} autoCapitalize="characters" autoCorrect={false}
+              placeholder="ABCDE23456" placeholderTextColor="#8293aa" style={styles.input} />
             {!!settingsError && <Text style={styles.errorText}>{settingsError}</Text>}
             <View style={styles.dialogActions}>
               <Pressable onPress={() => setSettings(false)} style={styles.cancel}><Text style={styles.tabText}>Cancel</Text></Pressable>
@@ -418,7 +446,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#101722' },
   top: { minHeight: 65, paddingHorizontal: 16, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderBottomWidth: 1, borderColor: '#283548' },
   brand: { flexDirection: 'row', alignItems: 'center', gap: 9 },
-  brandIcon: { width: 36, height: 36, borderRadius: 10, backgroundColor: '#23344d', alignItems: 'center', justifyContent: 'center' },
+  brandIcon: { width: 36, height: 36, borderRadius: 10 },
   brandTitle: { color: '#edf4ff', fontSize: 13, fontWeight: '800', letterSpacing: 1.2 },
   subtle: { color: '#8fa0b6', fontSize: 12 },
   stats: { flexDirection: 'row', gap: 12 },

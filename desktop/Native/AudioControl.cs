@@ -82,10 +82,11 @@ public static class AudioControl {
       finally { PropVariantClear(ref value); }
     } finally { Release(store); }
   }
-  public static string Output() {
+  public static string Output() { return Current(0); }
+  public static string Current(int flow) {
     IEnum enumerator = (IEnum)new Enumerator();
     IDevice device = null;
-    try { enumerator.GetDefaultAudioEndpoint(0, 1, out device); return Name(device); }
+    try { enumerator.GetDefaultAudioEndpoint(flow, 1, out device); return Name(device); }
     finally { Release(device); Release(enumerator); }
   }
   public static string[] Devices(int flow) {

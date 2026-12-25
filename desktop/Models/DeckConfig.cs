@@ -7,7 +7,7 @@ namespace StreamFlow.Models;
 
 public sealed class DeckConfig
 {
-    public List<string> Categories { get; set; } = new() { "Core", "Apps/Games", "Macros" };
+    public List<string> Categories { get; set; } = new() { "Core", "Apps/Games" };
     public List<string> AudioDevices { get; set; } = new();
     public List<DeckButton> Buttons { get; set; } = new();
     public DeckConfig Clone() => new()
@@ -48,32 +48,26 @@ public static class ActionTypes
     public const string AudioCycle = "audioCycle";
     public const string AudioSet = "audioSet";
     public const string Launch = "launch";
-    public const string Delay = "delay";
-    public const string Macro = "macro";
 }
 
 public sealed class ActionSpec
 {
     public string? Type { get; set; }
-    public string? Ref { get; set; }
     public string? Direction { get; set; }
     public string? Target { get; set; }
     public string? Command { get; set; }
     public List<string>? Args { get; set; }
+    public string? WorkingDirectory { get; set; }
     public int? DeviceIndex { get; set; }
-    public int? Ms { get; set; }
-    public List<ActionSpec>? Steps { get; set; }
     public ActionSpec Clone() => new()
     {
         Type = Type,
-        Ref = Ref,
         Direction = Direction,
         Target = Target,
         Command = Command,
         Args = Args == null ? null : new(Args),
-        DeviceIndex = DeviceIndex,
-        Ms = Ms,
-        Steps = Steps?.Select(s => s.Clone()).ToList()
+        WorkingDirectory = WorkingDirectory,
+        DeviceIndex = DeviceIndex
     };
 }
 

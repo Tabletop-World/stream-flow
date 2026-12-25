@@ -22,22 +22,23 @@ Closing or minimizing the window hides it in the tray. Double-click the tray ico
 
 ## Configure the deck
 
-- **Buttons** adds, edits, deletes and reorders actions. Drop an executable or Windows shortcut onto the window to prefill a launch action.
-- **Macros** builds sequences from existing buttons and delay steps in milliseconds. References follow button IDs.
-- **Audio** lists active Windows playback and recording devices. Select playback devices for the cycle action and save the selection. With no selection, cycling uses all active playback devices. Device-specific actions can use the configured list.
-- **Connection** shows the PC address, client count, beacon status and QR code. Copy the address or QR image from this tab.
+- **My deck** shows the buttons as they appear on the phone. Click one to edit or delete it, drag to rearrange (or press Ctrl with the left or right arrow), and use **Add button** or drop an executable or Windows shortcut to add one.
+- **Sound** lists playback and recording devices. **Use now** switches the PC to a device. The switches choose what the phone's switch-speakers button moves between, and stay on while a device is disconnected. With fewer than two of them available, it uses all active devices.
+- **Phone** shows the QR code, pairing code and PC address, and sets up USB.
 
-Choose **Save changes** to write the configuration and send it to connected phones immediately. Button actions support volume, sound and microphone mute, audio cycling, a selected playback device, application or URI launching, and macros. Steam game URIs use Steam's launcher when available.
+Choose **Save** to write the configuration and send it to connected phones immediately. Buttons can change the volume, mute sound or the microphone, switch playback devices, or open an app, file or link. Steam game URIs use Steam's launcher when available.
 
-The initial Gaming macro cycles the active playback device. Select your preferred devices in Audio and edit the macro to use a specific device if needed.
+The app icon lives in `desktop/Assets` and `app/assets`. Rebuild the Android app after changing it.
 
 ## Connection
 
-The desktop listens on TCP port `3001` on all interfaces and sends a UDP discovery beacon to port `3002` every two seconds. These are the TCP and UDP ports used for Windows firewall access on the local network. The Connection tab displays the address to use on the phone.
+Phones must send the pairing code shown on the Phone page. Scanning the QR code fills it in, or type it into the phone's Connection settings once. The code is stored in `%LOCALAPPDATA%\StreamFlow\pairing-code.txt`. To unpair every phone, exit the app, delete that file and start the app again. Traffic is plain HTTP, so the code does not protect against someone capturing traffic on the same network.
+
+The desktop listens on TCP port `3001` on all interfaces and sends a UDP discovery beacon to port `3002` every two seconds. These are the TCP and UDP ports used for Windows firewall access on the local network. The Phone page displays the address to use on the phone.
 
 In mobile **Connection settings**, choose **Wi-Fi Auto** to discover PCs, **Wi-Fi Manual** to enter an address such as `192.168.1.10:3001`, or **USB** for the local USB connection. Wi-Fi Auto requires the Android development build. When multiple PCs are discovered, select one in Connection settings. Scanning the desktop QR code opens a local page with the address. An installed Stream Flow Android build can open the address through the page's **Open Stream Flow** link. Otherwise copy the address into Wi-Fi Manual.
 
-For USB, connect an Android device with USB debugging enabled and make `adb` available on PATH. Use **Set up USB with adb** in Connection, or run
+For USB, connect an Android device with USB debugging enabled and make `adb` available on PATH. Use **Set up USB** on the Phone page, or run
 
 ```powershell
 adb reverse tcp:3001 tcp:3001
@@ -67,6 +68,8 @@ The build includes the local module under `app/modules/stream-flow-discovery`. R
 CPU and RAM readings come from Windows system APIs. GPU utilization uses persistent Windows GPU engine performance counters, with WMI and AMD ADL Overdrive 6/5 fallbacks. The busiest engine or AMD adapter is displayed. GPU temperature first uses AMD ADL Overdrive 6/5 when available, then Libre Hardware Monitor or Open Hardware Monitor WMI sensors if the corresponding monitor is running. Unavailable readings display N/A.
 
 ## API
+
+Send the pairing code in the `X-Stream-Flow-Code` header. Requests without it get status 401, except the landing page and icons.
 
 The desktop provides `GET /api/config`, `POST /api/actions/{id}` and `WS /ws`. WebSocket messages have `type` and `data` fields. The types are `audio`, `metrics` and `config`. Configuration is sent on connection and after each save. Metrics and audio state are sampled approximately every two seconds.
 

@@ -1,43 +1,64 @@
 <Window x:Class="StreamFlow.ButtonEditor" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
- xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Edit button" Width="560" Height="620" MinHeight="420"
- Style="{StaticResource AppWindowStyle}" WindowStartupLocation="CenterOwner">
- <Grid Margin="18">
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Button" Width="670" Height="720" MinWidth="480" MinHeight="420" Icon="Assets/app.ico"
+ Style="{StaticResource AppWindowStyle}" WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+ <Grid>
   <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-  <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel>
-   <TextBlock Text="Button details" FontSize="20" FontWeight="SemiBold" Margin="0,0,0,8"/>
-   <TextBlock Text="Label"/><TextBox x:Name="LabelBox"/>
-   <TextBlock Text="ID"/><TextBox x:Name="IdBox"/>
-   <TextBlock Text="Category"/><ComboBox x:Name="CategoryBox"/>
-   <TextBlock Text="Material Community icon"/><ComboBox x:Name="IconBox" IsEditable="True"/>
-   <TextBlock Text="Color (hex)"/><TextBox x:Name="ColorBox"/>
-   <WrapPanel>
-    <Button Width="28" Height="25" Padding="0" Background="#355c8a" Tag="#355c8a" Click="Color_Click"/>
-    <Button Width="28" Height="25" Padding="0" Background="#386b62" Tag="#386b62" Click="Color_Click"/>
-    <Button Width="28" Height="25" Padding="0" Background="#75423f" Tag="#75423f" Click="Color_Click"/>
-    <Button Width="28" Height="25" Padding="0" Background="#535caa" Tag="#535caa" Click="Color_Click"/>
-    <Button Width="28" Height="25" Padding="0" Background="#67458c" Tag="#67458c" Click="Color_Click"/>
-    <Button Width="28" Height="25" Padding="0" Background="#94713c" Tag="#94713c" Click="Color_Click"/>
-   </WrapPanel>
-   <TextBlock Text="Action" FontSize="20" FontWeight="SemiBold" Margin="0,14,0,5"/>
-   <ComboBox x:Name="TypeBox" SelectionChanged="TypeChanged"/>
-   <StackPanel x:Name="DirectionPanel"><TextBlock Text="Direction"/><ComboBox x:Name="DirectionBox"/></StackPanel>
-   <StackPanel x:Name="TargetPanel"><TextBlock Text="Mute target"/><ComboBox x:Name="TargetBox"/></StackPanel>
-   <StackPanel x:Name="LaunchPanel"><TextBlock Text="Executable path or URI"/><TextBox x:Name="CommandBox"/>
-    <TextBlock Text="Arguments (one per line)"/><TextBox x:Name="ArgsBox" AcceptsReturn="True" Height="65" VerticalScrollBarVisibility="Auto"/></StackPanel>
-   <StackPanel x:Name="DevicePanel"><TextBlock Text="Configured playback device"/><ComboBox x:Name="DeviceBox"/>
-    <TextBlock Text="Choose playback devices in the Audio tab first." Foreground="#AEBED0"/></StackPanel>
-   <StackPanel x:Name="MacroPanel">
-    <TextBlock Text="Sequence" Margin="0,8,0,4"/>
-    <ListBox x:Name="StepsList" Height="140"/>
-    <TextBlock Text="Button to add" Margin="0,8,0,2"/><ComboBox x:Name="RefBox"/>
-    <WrapPanel><Button Content="Add action" Click="AddRef_Click"/>
-     <TextBox x:Name="DelayBox" Text="500" Width="75"/><Button Content="Add delay (ms)" Click="AddDelay_Click"/></WrapPanel>
-    <WrapPanel><Button Content="Up" Click="StepUp_Click"/><Button Content="Down" Click="StepDown_Click"/>
-     <Button Content="Remove" Click="StepRemove_Click"/></WrapPanel>
+  <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="26,24,26,10">
+   <Grid Margin="0,0,0,22">
+    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+    <Border Width="136" Height="112" CornerRadius="15" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="2" Padding="6">
+     <StackPanel VerticalAlignment="Center">
+      <Border x:Name="PreviewChip" Width="46" Height="46" CornerRadius="13"><Grid>
+       <Path x:Name="PreviewGlyph" Fill="White" Width="28" Height="28" Stretch="Uniform"/>
+       <Image x:Name="PreviewImage" Width="34" Height="34" Stretch="Uniform"/>
+      </Grid></Border>
+      <TextBlock x:Name="PreviewLabel" FontWeight="SemiBold" TextAlignment="Center" TextWrapping="Wrap" MaxHeight="38" TextTrimming="CharacterEllipsis" Margin="0,6,0,0"/>
+     </StackPanel>
+    </Border>
+    <StackPanel Grid.Column="1" Margin="22,0,0,0" VerticalAlignment="Center">
+     <TextBlock Text="Name"/><TextBox x:Name="LabelBox" FontSize="17" TextChanged="Label_Changed" AutomationProperties.Name="Name"/>
+    </StackPanel>
+   </Grid>
+   <TextBlock Text="What should it do?" Style="{StaticResource SectionTitle}" Margin="0,0,0,10"/>
+   <ListBox x:Name="TypeBox" Style="{StaticResource ChipList}" SelectionChanged="Type_Changed"/>
+   <StackPanel Margin="0,8,0,18">
+    <ListBox x:Name="DirectionBox" Style="{StaticResource ChipList}" SelectionChanged="Direction_Changed"/>
+    <ListBox x:Name="TargetBox" Style="{StaticResource ChipList}" SelectionChanged="Direction_Changed"/>
+    <TextBlock x:Name="CycleHint" Style="{StaticResource Hint}" Text="Each tap moves to the next device you turned on in Sound."/>
+    <StackPanel x:Name="DevicePanel">
+     <TextBlock Text="Device"/><ComboBox x:Name="DeviceBox" AutomationProperties.Name="Device"/>
+     <TextBlock Style="{StaticResource Hint}" Text="Missing one? Turn it on in Sound and save first."/>
+    </StackPanel>
+    <StackPanel x:Name="LaunchPanel">
+     <TextBlock Text="App, file or link"/>
+     <DockPanel><Button DockPanel.Dock="Right" Content="Browse…" Click="Browse_Click" Margin="8,4,0,9"/>
+      <TextBox x:Name="CommandBox" LostFocus="Command_LostFocus" AutomationProperties.Name="App, file or link"/></DockPanel>
+     <Button x:Name="MoreButton" Content="More options" Style="{StaticResource QuietButton}" HorizontalAlignment="Left" Padding="0,2" Click="More_Click"/>
+     <StackPanel x:Name="MorePanel" Visibility="Collapsed" Margin="0,8,0,0">
+      <TextBlock Text="Arguments, one per line"/><TextBox x:Name="ArgsBox" AcceptsReturn="True" Height="70" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Arguments"/>
+      <TextBlock Text="Start in folder"/><TextBox x:Name="WorkingDirectoryBox" AutomationProperties.Name="Start in folder"/>
+      <TextBlock Style="{StaticResource Hint}" Text="Leave the folder empty to use the app's own."/>
+     </StackPanel>
+    </StackPanel>
    </StackPanel>
+   <TextBlock Text="Color" Style="{StaticResource SectionTitle}" Margin="0,0,0,10"/>
+   <ListBox x:Name="ColorBox" Style="{StaticResource ChipList}" SelectionChanged="Look_Changed">
+    <ListBox.ItemContainerStyle><Style TargetType="ListBoxItem" BasedOn="{StaticResource ChipItem}"><Setter Property="Padding" Value="7"/></Style></ListBox.ItemContainerStyle>
+    <ListBox.ItemTemplate><DataTemplate><Border Width="28" Height="28" CornerRadius="7" Background="{Binding}"/></DataTemplate></ListBox.ItemTemplate>
+   </ListBox>
+   <TextBlock Text="Icon" Style="{StaticResource SectionTitle}" Margin="0,12,0,10"/>
+   <TextBlock x:Name="OwnIconHint" Style="{StaticResource Hint}" Text="This button uses the app's own icon."/>
+   <ListBox x:Name="IconBox" Style="{StaticResource ChipList}" SelectionChanged="Icon_Changed">
+    <ListBox.ItemContainerStyle><Style TargetType="ListBoxItem" BasedOn="{StaticResource ChipItem}"><Setter Property="Padding" Value="7"/></Style></ListBox.ItemContainerStyle>
+    <ListBox.ItemTemplate><DataTemplate><Path Data="{Binding Shape}" Fill="{StaticResource TextBrush}" Width="24" Height="24" Stretch="Uniform" ToolTip="{Binding Name}"/></DataTemplate></ListBox.ItemTemplate>
+   </ListBox>
   </StackPanel></ScrollViewer>
-  <WrapPanel Grid.Row="1" HorizontalAlignment="Right" Margin="0,10,0,0">
-   <Button Content="Cancel" IsCancel="True"/><Button Content="Apply" Click="Apply_Click" IsDefault="True"/>
-  </WrapPanel>
+  <Border Grid.Row="1" Background="#172132" Padding="26,12">
+   <DockPanel LastChildFill="False">
+    <Button x:Name="DeleteButton" Content="Delete button" Style="{StaticResource QuietButton}" Foreground="{StaticResource DangerBrush}" Padding="0,7" Click="Delete_Click"/>
+    <Button DockPanel.Dock="Right" Content="Done" Style="{StaticResource PrimaryButton}" MinWidth="90" Click="Apply_Click" IsDefault="True"/>
+    <Button DockPanel.Dock="Right" Content="Cancel" Style="{StaticResource QuietButton}" IsCancel="True" Margin="0,0,8,0"/>
+   </DockPanel>
+  </Border>
  </Grid>
 </Window>

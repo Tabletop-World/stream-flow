@@ -9,6 +9,12 @@ public sealed class AudioService
     private readonly object gate = new();
     public string[] Outputs() { lock (gate) return AudioControl.Devices(0); }
     public string[] Inputs() { lock (gate) return AudioControl.Devices(1); }
+    public string? CurrentOutput() => Current(0);
+    public string? CurrentInput() => Current(1);
+    private string? Current(int flow)
+    {
+        lock (gate) { try { return AudioControl.Current(flow); } catch (Exception) { return null; } } // No device is connected.
+    }
     public object State()
     {
         lock (gate)
@@ -31,7 +37,7 @@ public sealed class AudioService
         {
             var available = AudioControl.Devices(0);
             var devices = configured.Where(n => available.Contains(n, StringComparer.OrdinalIgnoreCase)).ToArray();
-            if (devices.Length == 0) devices = available;
+            if (devices.Length < 2) devices = available;
             if (devices.Length == 0) throw new InvalidOperationException("No playback devices available.");
             string current = AudioControl.Output();
             int index = Array.FindIndex(devices, n => string.Equals(n, current, StringComparison.OrdinalIgnoreCase));

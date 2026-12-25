@@ -1,6 +1,7 @@
 using StreamFlow.Models;
 using StreamFlow.Services;
 using System.IO;
+using System.Net.Http;
 using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
@@ -17,9 +18,8 @@ internal static class Program
         {
             var seed = new DeckConfig {
                 Buttons = new() {
-                    new DeckButton { Id = "pause", Label = "Pause", Action = new ActionSpec { Type = "delay", Ms = 1 } },
-                    new DeckButton { Id = "sequence", Label = "Sequence", Category = "Macros",
-                        Action = new ActionSpec { Type = "macro", Steps = new() { new ActionSpec { Ref = "pause" } } } }
+                    new DeckButton { Id = "pause", Label = "Pause", Action = new ActionSpec { Type = "audioCycle" } },
+                    new DeckButton { Id = "louder", Label = "Louder", Action = new ActionSpec { Type = "volume", Direction = "up" } }
                 }
             };
             File.WriteAllText(path, System.Text.Json.JsonSerializer.Serialize(seed, JsonSettings.FileOptions));
@@ -31,13 +31,32 @@ internal static class Program
             config.Save(changed);
             Assert(events == 1, "Save publishes one change");
             Assert(new ConfigService(path).Get().Buttons[0].Label == "Short pause", "Save persists");
-            changed.Buttons[1].Action.Steps![0].Ref = "sequence";
+            changed.Buttons[1].Action.Direction = "sideways";
             bool rejected = false;
             try { config.Save(changed); } catch (InvalidDataException) { rejected = true; }
-            Assert(rejected && events == 1, "Recursive macros are rejected before publishing");
-            Assert(config.Get().Buttons[1].Action.Steps![0].Ref == "pause", "Snapshots are independent");
-            var actions = new ActionService(new AudioService(), new LauncherService());
-            actions.Execute("sequence", config.Get(), CancellationToken.None).GetAwaiter().GetResult();
+            Assert(rejected && events == 1, "Invalid actions are rejected before publishing");
+            Assert(config.Get().Buttons[1].Action.Direction == "up", "Snapshots are independent");
+            string oldPath = Path.Combine(directory, "old.json");
+            File.WriteAllText(oldPath, """
+                {"categories":["Core","Macros"],"buttons":[
+                {"id":"mute","label":"Mute","action":{"type":"toggle","target":"mic"}},
+                {"id":"old","label":"Old","category":"Macros","action":{"type":"macro","steps":[{"ref":"mute"},{"type":"delay","ms":5}]}}]}
+                """);
+            var old = new ConfigService(oldPath).Get();
+            File.Delete(oldPath);
+            Assert(old.Buttons.Single().Id == "mute" && !old.Categories.Contains("Macros"), "Old macros are dropped on load");
+            var merged = ConfigService.MergeDevices(new[] { "Headset" }, new[] { "Speakers", "headset" });
+            Assert(merged.SequenceEqual(new[] { "Headset", "Speakers" }), "Disconnected configured devices stay listed once");
+            string program = Path.Combine(directory, "program.exe");
+            File.WriteAllText(program, "");
+            Assert(LauncherService.StartDirectory(program, null) == directory, "Programs start in their own folder");
+            Assert(LauncherService.StartDirectory(program, Path.GetTempPath()) == Path.GetTempPath(), "Configured start folder wins");
+            Assert(LauncherService.StartDirectory("steam://rungameid/570", null) == "", "URIs have no start folder");
+            File.Delete(program);
+            string pairingPath = Path.Combine(directory, "pairing-code.txt");
+            var pairing = new PairingService(pairingPath);
+            Assert(new PairingService(pairingPath).Code == pairing.Code, "Pairing code survives a restart");
+            Assert(pairing.Matches(pairing.Code) && !pairing.Matches("") && !pairing.Matches(null), "Pairing code is checked");
             var qr = QrCode.Render("http://192.168.1.10:3001");
             Assert(qr.PixelWidth == qr.PixelHeight && qr.PixelWidth > 0, "QR renders as a square");
             var load = StreamFlow.Native.HardwareMetrics.BusiestEngine(new[] {
@@ -54,16 +73,19 @@ internal static class Program
             string? iconKey = icons.Extract(shell);
             Assert(iconKey != null && File.Exists(icons.Find(iconKey)), "Windows icon is saved as a PNG");
             Assert(File.ReadAllBytes(icons.Find(iconKey)!).Take(4).SequenceEqual(new byte[] { 137, 80, 78, 71 }), "Icon is PNG");
-            var editor = new StreamFlow.ButtonEditor(seed, null, false, null, null, null, icons);
+            var editor = new StreamFlow.ButtonEditor(seed, null, null, null, null, icons);
             Assert(editor.Background != null, "Editor theme loads");
             editor.Close();
-            if (args.Contains("--integration")) CheckServer(config).GetAwaiter().GetResult();
+            if (args.Contains("--integration")) CheckServer(config, icons, pairing).GetAwaiter().GetResult();
             Console.WriteLine("Stream Flow service checks passed.");
         }
         finally
         {
             File.Delete(path + ".tmp");
             File.Delete(path);
+            File.Delete(Path.Combine(directory, "old.json"));
+            File.Delete(Path.Combine(directory, "program.exe"));
+            File.Delete(Path.Combine(directory, "pairing-code.txt"));
             string iconDirectory = Path.Combine(directory, "icons");
             if (Directory.Exists(iconDirectory))
             {
@@ -73,13 +95,30 @@ internal static class Program
             Directory.Delete(directory);
         }
     }
-    private static async Task CheckServer(ConfigService config)
+    private static async Task CheckServer(ConfigService config, AppIconService icons, PairingService pairing)
     {
         var audio = new AudioService();
-        await using var server = new ServerService(config, audio, new MetricsService(), new ActionService(audio, new LauncherService()));
+        await using var server = new ServerService(config, audio, new MetricsService(), new ActionService(audio, new LauncherService()), icons, pairing);
         await server.Start();
+        using (var http = new HttpClient { BaseAddress = new Uri("http://127.0.0.1:3001") })
+        {
+            Assert((int)(await http.GetAsync("/api/config")).StatusCode == 401, "Config needs the pairing code");
+            Assert((int)(await http.PostAsync("/api/actions/pause", null)).StatusCode == 401, "Actions need the pairing code");
+            Assert(!(await http.GetStringAsync("/")).Contains(pairing.Code), "Landing page does not reveal the code");
+            Assert((await http.GetStringAsync("/?code=" + pairing.Code)).Contains("&amp;code=" + pairing.Code), "QR page passes the code on");
+            http.DefaultRequestHeaders.Add(PairingService.Header, pairing.Code);
+            Assert((await http.GetAsync("/api/config")).IsSuccessStatusCode, "Paired config request works");
+            Assert((int)(await http.PostAsync("/api/actions/missing", null)).StatusCode == 404, "Paired actions reach the deck");
+        }
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        using (var stranger = new ClientWebSocket())
+        {
+            bool refused = false;
+            try { await stranger.ConnectAsync(new Uri("ws://127.0.0.1:3001/ws"), timeout.Token); } catch (WebSocketException) { refused = true; }
+            Assert(refused, "WebSocket needs the pairing code");
+        }
         using var socket = new ClientWebSocket();
+        socket.Options.SetRequestHeader(PairingService.Header, pairing.Code);
         await socket.ConnectAsync(new Uri("ws://127.0.0.1:3001/ws"), timeout.Token);
         async Task<JsonDocument> Receive()
         {

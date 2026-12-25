@@ -1,7 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using StreamFlow.Models;
 using StreamFlow.Services;
 
@@ -9,111 +13,145 @@ namespace StreamFlow;
 
 public partial class ButtonEditor : Window
 {
+    private sealed record Choice(string Value, string Caption) { public override string ToString() => Caption; }
+    private sealed record IconChoice(string Name) { public Geometry Shape => IconLibrary.Find(Name); }
+    private static readonly string[] Colors = { "#355c8a", "#386b62", "#75423f", "#535caa", "#67458c", "#94713c", "#8a3f63", "#4a5568" };
     private readonly DeckConfig config;
-    private readonly List<StepItem> steps = new();
     private readonly AppIconService icons;
     private readonly DeckButton? original;
-    private readonly string? shortcut;
-    private readonly string? droppedCommand;
+    private readonly string? shortcut, droppedCommand;
+    private readonly bool ready;
+    private bool iconPicked;
+    private string icon;
+    private string? iconKey, iconCommand;
+    // Null after the dialog is accepted means the button should be deleted.
     public DeckButton? Result { get; private set; }
-    private sealed record StepItem(ActionSpec Action, string Caption) { public override string ToString() => Caption; }
-    public ButtonEditor(DeckConfig config, DeckButton? button, bool macro, string? command, List<string>? args, string? label,
-        AppIconService icons, string? shortcut = null)
+
+    public ButtonEditor(DeckConfig config, DeckButton? button, string? command, List<string>? args, string? label,
+        AppIconService icons, string? shortcut = null, string? workingDirectory = null)
     {
         InitializeComponent();
         WindowAppearance.UseDarkTitleBar(this);
-        this.config = config;
-        this.icons = icons; original = button; this.shortcut = shortcut; droppedCommand = command;
+        this.config = config; this.icons = icons; this.shortcut = shortcut; original = button; droppedCommand = command;
+        Title = button == null ? "New button" : "Edit button";
+        DeleteButton.Visibility = button == null ? Visibility.Collapsed : Visibility.Visible;
+        var action = button?.Action ?? new ActionSpec { Type = ActionTypes.Launch, Command = command, Args = args, WorkingDirectory = workingDirectory };
+        icon = button?.Icon ?? IconLibrary.Default;
+        iconPicked = button != null;
         LabelBox.Text = button?.Label ?? label ?? "";
-        IdBox.Text = button?.Id ?? Guid.NewGuid().ToString("N");
-        IdBox.IsReadOnly = button != null;
-        CategoryBox.ItemsSource = config.Categories;
-        CategoryBox.SelectedItem = button?.Category ?? (macro ? "Macros" : command != null ? "Apps/Games" : "Core");
-        if (CategoryBox.SelectedIndex < 0) CategoryBox.SelectedIndex = 0;
-        IconBox.ItemsSource = new[] { "view-grid", "volume-high", "volume-low", "volume-mute", "microphone", "headphones", "gamepad-variant", "chat", "code-braces", "laptop", "controller-classic", "play", "lightning-bolt" };
-        IconBox.Text = button?.Icon ?? (macro ? "controller-classic" : "view-grid");
-        ColorBox.Text = button?.Color ?? "#355c8a";
-        DirectionBox.ItemsSource = new[] { "up", "down" };
-        TargetBox.ItemsSource = new[] { "sound", "mic" };
-        var action = button?.Action ?? new ActionSpec { Type = macro ? ActionTypes.Macro : command != null ? ActionTypes.Launch : ActionTypes.Volume, Command = command, Args = args };
-        DirectionBox.SelectedItem = action.Direction ?? "up";
-        TargetBox.SelectedItem = action.Target ?? "sound";
+        Fill(TypeBox, action.Type, new(ActionTypes.Launch, "Open an app"), new(ActionTypes.Volume, "Change volume"), new(ActionTypes.Toggle, "Mute"),
+            new(ActionTypes.AudioCycle, "Switch speakers"), new(ActionTypes.AudioSet, "Use one device"));
+        Fill(DirectionBox, action.Direction ?? "up", new("up", "Louder"), new("down", "Quieter"));
+        Fill(TargetBox, action.Target ?? "sound", new("sound", "Sound"), new("mic", "Microphone"));
         CommandBox.Text = action.Command ?? "";
         ArgsBox.Text = string.Join(Environment.NewLine, action.Args ?? new());
+        WorkingDirectoryBox.Text = action.WorkingDirectory ?? "";
         DeviceBox.ItemsSource = config.AudioDevices;
         if (action.DeviceIndex is int index && index >= 0 && index < config.AudioDevices.Count) DeviceBox.SelectedIndex = index;
-        RefBox.ItemsSource = config.Buttons.Where(b => b.Id != button?.Id).ToList();
-        if (action.Steps != null) foreach (var step in action.Steps) steps.Add(Item(step));
-        RefreshSteps();
-        TypeBox.ItemsSource = new[] { ActionTypes.Volume, ActionTypes.Toggle, ActionTypes.AudioCycle, ActionTypes.AudioSet, ActionTypes.Launch, ActionTypes.Macro };
-        TypeBox.SelectedItem = action.Type;
-        UpdatePanels();
+        string color = button?.Color ?? Colors[0];
+        ColorBox.ItemsSource = Colors.Contains(color, StringComparer.OrdinalIgnoreCase) ? Colors : Colors.Append(color).ToArray();
+        ColorBox.SelectedItem = ColorBox.Items.Cast<string>().First(c => c.Equals(color, StringComparison.OrdinalIgnoreCase));
+        IconBox.ItemsSource = IconLibrary.Names.Select(n => new IconChoice(n)).ToList();
+        if (button?.IconKey != null && action.Type == ActionTypes.Launch) { iconKey = button.IconKey; iconCommand = action.Command; }
+        ready = true;
+        FindAppIcon(); UpdatePanels();
+        Loaded += (_, _) => { if (LabelBox.Text.Length == 0) LabelBox.Focus(); };
     }
-    private StepItem Item(ActionSpec step) => new(step, step.Ref != null
-        ? "Action · " + (config.Buttons.FirstOrDefault(b => b.Id == step.Ref)?.Label ?? step.Ref)
-        : step.Type == ActionTypes.Delay ? $"Delay · {step.Ms} ms" : $"Action · {step.Type}");
-    private void RefreshSteps() { StepsList.ItemsSource = null; StepsList.ItemsSource = steps; }
-    private void TypeChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e) => UpdatePanels();
-    private void Color_Click(object sender, RoutedEventArgs e)
+    private static void Fill(ListBox list, string? value, params Choice[] choices)
     {
-        if (sender is System.Windows.Controls.Button { Tag: string color }) ColorBox.Text = color;
+        list.ItemsSource = choices;
+        list.SelectedItem = choices.FirstOrDefault(c => c.Value == value) ?? choices[0];
     }
+    private static string Value(ListBox list) => ((Choice)list.SelectedItem).Value;
+
     private void UpdatePanels()
     {
-        if (TypeBox == null || DirectionPanel == null) return;
-        string? type = TypeBox.SelectedItem as string;
-        DirectionPanel.Visibility = type == ActionTypes.Volume ? Visibility.Visible : Visibility.Collapsed;
-        TargetPanel.Visibility = type == ActionTypes.Toggle ? Visibility.Visible : Visibility.Collapsed;
-        LaunchPanel.Visibility = type == ActionTypes.Launch ? Visibility.Visible : Visibility.Collapsed;
-        DevicePanel.Visibility = type == ActionTypes.AudioSet ? Visibility.Visible : Visibility.Collapsed;
-        MacroPanel.Visibility = type == ActionTypes.Macro ? Visibility.Visible : Visibility.Collapsed;
+        if (!ready || TypeBox.SelectedItem == null) return;
+        string type = Value(TypeBox);
+        static Visibility When(bool shown) => shown ? Visibility.Visible : Visibility.Collapsed;
+        DirectionBox.Visibility = When(type == ActionTypes.Volume);
+        TargetBox.Visibility = When(type == ActionTypes.Toggle);
+        CycleHint.Visibility = When(type == ActionTypes.AudioCycle);
+        DevicePanel.Visibility = When(type == ActionTypes.AudioSet);
+        LaunchPanel.Visibility = When(type == ActionTypes.Launch);
+        if (!iconPicked) icon = SuggestedIcon(type);
+        IconBox.SelectedItem = IconBox.Items.Cast<IconChoice>().FirstOrDefault(i => i.Name == icon);
+        string? appIcon = type == ActionTypes.Launch ? icons.Find(iconKey) : null;
+        OwnIconHint.Visibility = When(appIcon != null);
+        IconBox.Visibility = When(appIcon == null);
+        PreviewImage.Source = appIcon == null ? null : new BitmapImage(new Uri(appIcon));
+        PreviewGlyph.Data = appIcon == null ? IconLibrary.Find(icon) : null;
+        PreviewChip.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString((string)ColorBox.SelectedItem));
+        PreviewLabel.Text = string.IsNullOrWhiteSpace(LabelBox.Text) ? "Name" : LabelBox.Text;
     }
-    private void AddRef_Click(object sender, RoutedEventArgs e)
+    private string SuggestedIcon(string type) => type switch
     {
-        if (RefBox.SelectedItem is DeckButton b) { steps.Add(Item(new ActionSpec { Ref = b.Id })); RefreshSteps(); }
+        ActionTypes.Volume => Value(DirectionBox) == "up" ? "volume-high" : "volume-low",
+        ActionTypes.Toggle => Value(TargetBox) == "mic" ? "microphone" : "volume-mute",
+        ActionTypes.AudioCycle or ActionTypes.AudioSet => "headphones",
+        _ => IconLibrary.Default
+    };
+    private void Type_Changed(object sender, SelectionChangedEventArgs e) => UpdatePanels();
+    private void Direction_Changed(object sender, SelectionChangedEventArgs e) => UpdatePanels();
+    private void Look_Changed(object sender, SelectionChangedEventArgs e) => UpdatePanels();
+    private void Label_Changed(object sender, TextChangedEventArgs e) => UpdatePanels();
+    private void Icon_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (!ready || IconBox.SelectedItem is not IconChoice choice || choice.Name == icon) return;
+        icon = choice.Name; iconPicked = true; UpdatePanels();
     }
-    private void AddDelay_Click(object sender, RoutedEventArgs e)
+    private void More_Click(object sender, RoutedEventArgs e)
     {
-        if (int.TryParse(DelayBox.Text, out int ms) && ms is >= 0 and <= 600000)
-        { steps.Add(Item(new ActionSpec { Type = ActionTypes.Delay, Ms = ms })); RefreshSteps(); }
-        else MessageBox.Show(this, "Enter a delay between 0 and 600000 ms.");
+        bool open = MorePanel.Visibility != Visibility.Visible;
+        MorePanel.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+        MoreButton.Content = open ? "Fewer options" : "More options";
     }
-    private void MoveStep(int delta)
+
+    private void FindAppIcon()
     {
-        int i = StepsList.SelectedIndex, j = i + delta;
-        if (i < 0 || j < 0 || j >= steps.Count) return;
-        (steps[i], steps[j]) = (steps[j], steps[i]); RefreshSteps(); StepsList.SelectedIndex = j;
+        string command = CommandBox.Text.Trim();
+        if (command == iconCommand) return;
+        iconCommand = command;
+        iconKey = command.Length == 0 ? null : icons.Extract(command, command == droppedCommand ? shortcut : null);
     }
-    private void StepUp_Click(object sender, RoutedEventArgs e) => MoveStep(-1);
-    private void StepDown_Click(object sender, RoutedEventArgs e) => MoveStep(1);
-    private void StepRemove_Click(object sender, RoutedEventArgs e)
+    private void Command_LostFocus(object sender, RoutedEventArgs e) { FindAppIcon(); UpdatePanels(); }
+    private void Browse_Click(object sender, RoutedEventArgs e)
     {
-        if (StepsList.SelectedIndex >= 0) { steps.RemoveAt(StepsList.SelectedIndex); RefreshSteps(); }
+        var dialog = new Microsoft.Win32.OpenFileDialog { Title = "Choose an app", Filter = "Apps and shortcuts|*.exe;*.lnk|All files|*.*" };
+        if (dialog.ShowDialog(this) != true) return;
+        CommandBox.Text = dialog.FileName;
+        ArgsBox.Text = ""; WorkingDirectoryBox.Text = "";
+        if (string.IsNullOrWhiteSpace(LabelBox.Text)) LabelBox.Text = Path.GetFileNameWithoutExtension(dialog.FileName);
+        FindAppIcon(); UpdatePanels();
+    }
+    private void Delete_Click(object sender, RoutedEventArgs e)
+    {
+        if (MessageBox.Show(this, $"Delete \"{original!.Label}\"?", "Stream Flow", MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
+        Result = null; DialogResult = true;
     }
     private void Apply_Click(object sender, RoutedEventArgs e)
     {
-        string? type = TypeBox.SelectedItem as string;
+        string type = Value(TypeBox);
         var action = new ActionSpec { Type = type };
         switch (type)
         {
-            case ActionTypes.Volume: action.Direction = DirectionBox.SelectedItem as string; break;
-            case ActionTypes.Toggle: action.Target = TargetBox.SelectedItem as string; break;
+            case ActionTypes.Volume: action.Direction = Value(DirectionBox); break;
+            case ActionTypes.Toggle: action.Target = Value(TargetBox); break;
             case ActionTypes.Launch:
                 action.Command = CommandBox.Text.Trim();
-                action.Args = ArgsBox.Text.Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries).ToList(); break;
+                action.Args = ArgsBox.Text.Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries).ToList();
+                action.WorkingDirectory = string.IsNullOrWhiteSpace(WorkingDirectoryBox.Text) ? null : WorkingDirectoryBox.Text.Trim();
+                FindAppIcon();
+                break;
             case ActionTypes.AudioSet: action.DeviceIndex = DeviceBox.SelectedIndex; break;
-            case ActionTypes.Macro: action.Steps = steps.Select(s => s.Action).ToList(); break;
         }
         var candidate = new DeckButton {
-            Id = IdBox.Text.Trim(), Label = LabelBox.Text.Trim(), Category = CategoryBox.SelectedItem as string ?? "Core",
-            Icon = IconBox.Text.Trim(), Color = ColorBox.Text.Trim(), Action = action
+            Id = original?.Id ?? Guid.NewGuid().ToString("N"), Label = LabelBox.Text.Trim(),
+            Category = original?.Category ?? (type == ActionTypes.Launch ? "Apps/Games" : "Core"),
+            Icon = icon, Color = (string)ColorBox.SelectedItem, Action = action, IconKey = type == ActionTypes.Launch ? iconKey : null
         };
         try { ConfigService.ValidateButton(candidate, config, original?.Id); }
-        catch (Exception ex) { MessageBox.Show(this, ex.Message); return; }
-        candidate.IconKey = type == ActionTypes.Launch
-            ? (original?.Action.Type == ActionTypes.Launch && original.Action.Command == action.Command ? original.IconKey : null)
-                ?? icons.Extract(action.Command, action.Command == droppedCommand ? shortcut : null)
-            : null;
+        catch (Exception ex) { MessageBox.Show(this, ex.Message, "Stream Flow"); return; }
         Result = candidate;
         DialogResult = true;
     }
